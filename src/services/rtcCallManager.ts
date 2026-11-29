@@ -1607,7 +1607,7 @@ class RtcCallManager {
     );
 
     this.callStatusText =
-      mode === 'video' ? 'مكالمة فيديو نشطة (TURN)' : 'اتصال صوتي نشط (TURN)';
+      mode === 'video' ? 'مكالمة فيديو نشطة' : 'اتصال صوتي نشط';
     this.emit();
     return true;
   }

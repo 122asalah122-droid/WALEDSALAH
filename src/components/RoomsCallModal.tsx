@@ -208,8 +208,8 @@ export const RoomsCallModal: React.FC<RoomsCallModalProps> = ({
                   <span>
                     {snap.peerReady
                       ? lang === 'ar'
-                        ? 'Firebase مباشر'
-                        : 'Firebase Live'
+                        ? 'متصل مباشر'
+                        : 'Live'
                       : lang === 'ar'
                       ? 'جاري الربط...'
                       : 'Connecting...'}
@@ -218,8 +218,8 @@ export const RoomsCallModal: React.FC<RoomsCallModalProps> = ({
               </h3>
               <p className="text-[11px] text-slate-400">
                 {lang === 'ar'
-                  ? `اتصال فيديو وصوت مباشر عبر WebRTC TURN بين جميع الهواتف بالكود (${selectedRoomId})`
-                  : `Direct WebRTC TURN video & voice connection across all phones using PIN (${selectedRoomId})`}
+                  ? `اتصال فيديو وصوت مباشر بين جميع الهواتف بالكود (${selectedRoomId})`
+                  : `Direct video & voice connection across all phones using PIN (${selectedRoomId})`}
               </p>
             </div>
           </div>
@@ -474,8 +474,8 @@ export const RoomsCallModal: React.FC<RoomsCallModalProps> = ({
           {messages.length === 0 ? (
             <div className="text-center text-xs text-slate-500 py-10">
               {lang === 'ar'
-                ? `غرفة خاصة برقم (${selectedRoomId}) — افتح نفس الرقم على الموبايل واللابتوب للتحدث فيديو وصوت ورسائل فورية عبر Firebase و WebRTC!`
-                : `Private Room (${selectedRoomId}) — open the same 4-digit PIN on mobile & laptop for live Firebase & WebRTC video, voice, and chat!`}
+                ? `غرفة خاصة برقم (${selectedRoomId}) — شارك نفس الرقم للتحدث فيديو وصوت ورسائل فورية!`
+                : `Private Room (${selectedRoomId}) — share the same 4-digit PIN for live video, voice, and chat!`}
             </div>
           ) : (
             messages.map((m) => {
