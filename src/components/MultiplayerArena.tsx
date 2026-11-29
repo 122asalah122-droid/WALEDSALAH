@@ -124,6 +124,8 @@ const MatchAudioSink: React.FC<{
     el.autoplay = true;
     el.muted = muted;
     el.volume = 1;
+    el.setAttribute('playsinline', 'true');
+    el.setAttribute('webkit-playsinline', 'true');
 
     const tryPlay = () => {
       if (muted) return;
@@ -140,6 +142,18 @@ const MatchAudioSink: React.FC<{
     };
     tryPlay();
 
+    const audioTracks = stream.getAudioTracks();
+    audioTracks.forEach((t) => {
+      t.addEventListener('unmute', tryPlay);
+    });
+    const onAddTrack = (ev: MediaStreamTrackEvent) => {
+      if (ev.track.kind === 'audio') {
+        ev.track.addEventListener('unmute', tryPlay);
+        tryPlay();
+      }
+    };
+    stream.addEventListener('addtrack', onAddTrack);
+
     const retryTimer = window.setInterval(() => {
       if (el.paused && !muted) tryPlay();
     }, 1800);
@@ -149,6 +163,10 @@ const MatchAudioSink: React.FC<{
       window.clearInterval(retryTimer);
       window.removeEventListener('pointerdown', tryPlay);
       window.removeEventListener('touchstart', tryPlay);
+      stream.removeEventListener('addtrack', onAddTrack);
+      stream.getAudioTracks().forEach((t) => {
+        t.removeEventListener('unmute', tryPlay);
+      });
     };
   }, [stream, muted]);
 

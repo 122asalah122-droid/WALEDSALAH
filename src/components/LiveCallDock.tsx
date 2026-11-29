@@ -52,8 +52,20 @@ const RemoteMediaTile: React.FC<{
     if (audioRef.current && audioRef.current.srcObject !== peer.stream) {
       audioRef.current.srcObject = peer.stream;
       audioRef.current.volume = 1;
+      audioRef.current.setAttribute('playsinline', 'true');
+      audioRef.current.setAttribute('webkit-playsinline', 'true');
     }
     tryPlayMedia();
+
+    peer.stream.getTracks().forEach((t) => {
+      t.addEventListener('unmute', tryPlayMedia);
+    });
+    const onAddTrack = (ev: MediaStreamTrackEvent) => {
+      ev.track.addEventListener('unmute', tryPlayMedia);
+      tryPlayMedia();
+    };
+    peer.stream.addEventListener('addtrack', onAddTrack);
+
     const timer = window.setInterval(tryPlayMedia, 2000);
     window.addEventListener('pointerdown', tryPlayMedia);
     window.addEventListener('touchstart', tryPlayMedia);
@@ -61,6 +73,10 @@ const RemoteMediaTile: React.FC<{
       window.clearInterval(timer);
       window.removeEventListener('pointerdown', tryPlayMedia);
       window.removeEventListener('touchstart', tryPlayMedia);
+      peer.stream.removeEventListener('addtrack', onAddTrack);
+      peer.stream.getTracks().forEach((t) => {
+        t.removeEventListener('unmute', tryPlayMedia);
+      });
     };
   }, [peer.stream, showVideoStage]);
 

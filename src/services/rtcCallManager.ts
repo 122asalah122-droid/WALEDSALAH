@@ -6,6 +6,7 @@ import {
   onValue,
   onChildAdded,
   onDisconnect,
+  serverTimestamp,
 } from 'firebase/database';
 import { rtdb, sanitizeFirebaseKey } from './firebaseClient';
 import { ChatMessage } from '../types/game';
@@ -88,43 +89,99 @@ export function normalizePrivateRoomCode(input: string): string {
     .slice(0, 4);
 }
 
-// Metered STUN + TURN Relay configuration for reliable cross-network / mobile / Android WebView WebRTC
-const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env || {};
-const METERED_TURN_USERNAME = env.VITE_TURN_USERNAME || 'ce9281151bf7d716b612f1c2';
-const METERED_TURN_CREDENTIAL = env.VITE_TURN_CREDENTIAL || '2KTlO47g+NjzHSpG';
+// Global STUN + Multi-Region TURN/TURNS (UDP 80/443, TCP 80/443, TLS 443) for reliable cross-network / international / 4G/5G CGNAT voice & video
+const METERED_TURN_USERNAME = 'ce9281151bf7d716b612f1c2';
+const METERED_TURN_CREDENTIAL = '2KTlO47g+NjzHSpG';
 
 export const ICE_SERVERS: RTCIceServer[] = [
   {
-    urls: 'stun:stun.relay.metered.ca:80',
+    urls: [
+      'stun:stun.l.google.com:19302',
+      'stun:stun1.l.google.com:19302',
+      'stun:stun2.l.google.com:19302',
+      'stun:stun.cloudflare.com:3478',
+      'stun:stun.relay.metered.ca:80',
+    ],
   },
   {
-    urls: 'turn:global.relay.metered.ca:80',
+    urls: [
+      'turn:global.relay.metered.ca:80',
+      'turn:global.relay.metered.ca:80?transport=tcp',
+      'turn:global.relay.metered.ca:443',
+      'turn:global.relay.metered.ca:443?transport=tcp',
+      'turns:global.relay.metered.ca:443?transport=tcp',
+      'turns:standard.relay.metered.ca:443?transport=tcp',
+    ],
     username: METERED_TURN_USERNAME,
     credential: METERED_TURN_CREDENTIAL,
   },
   {
-    urls: 'turn:global.relay.metered.ca:80?transport=tcp',
-    username: METERED_TURN_USERNAME,
-    credential: METERED_TURN_CREDENTIAL,
-  },
-  {
-    urls: 'turn:global.relay.metered.ca:443',
-    username: METERED_TURN_USERNAME,
-    credential: METERED_TURN_CREDENTIAL,
-  },
-  {
-    urls: 'turns:global.relay.metered.ca:443?transport=tcp',
-    username: METERED_TURN_USERNAME,
-    credential: METERED_TURN_CREDENTIAL,
+    urls: [
+      'turn:openrelay.metered.ca:80',
+      'turn:openrelay.metered.ca:443',
+      'turn:openrelay.metered.ca:443?transport=tcp',
+    ],
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
   },
 ];
 
-const RTC_CONFIG: RTCConfiguration = {
-  iceServers: ICE_SERVERS,
-  iceCandidatePoolSize: 10,
-  bundlePolicy: 'max-bundle',
-  rtcpMuxPolicy: 'require',
-};
+function buildRtcConfig(forceRelay: boolean): RTCConfiguration {
+  return {
+    iceServers: ICE_SERVERS,
+    iceCandidatePoolSize: 2,
+    bundlePolicy: 'max-bundle',
+    rtcpMuxPolicy: 'require',
+    iceTransportPolicy: forceRelay ? 'relay' : 'all',
+  };
+}
+
+/**
+ * Firebase RTDB rejects any object containing `undefined` properties.
+ * Explicitly sanitize RTCIceCandidate & RTCSessionDescription so relay/srflx candidates
+ * are NEVER silently dropped on mobile browsers or Android WebView.
+ */
+function sanitizeIceCandidateForFirebase(cand: RTCIceCandidate): RTCIceCandidateInit {
+  const raw = typeof cand.toJSON === 'function' ? cand.toJSON() : cand;
+  const clean: RTCIceCandidateInit = {
+    candidate: raw.candidate || cand.candidate || '',
+  };
+  if (raw.sdpMid !== undefined && raw.sdpMid !== null) {
+    clean.sdpMid = raw.sdpMid;
+  }
+  if (typeof raw.sdpMLineIndex === 'number' && !Number.isNaN(raw.sdpMLineIndex)) {
+    clean.sdpMLineIndex = raw.sdpMLineIndex;
+  }
+  if (typeof raw.usernameFragment === 'string' && raw.usernameFragment.length > 0) {
+    clean.usernameFragment = raw.usernameFragment;
+  }
+  return clean;
+}
+
+function sanitizeSdpForFirebase(
+  desc: RTCSessionDescription | RTCSessionDescriptionInit | null | undefined
+): RTCSessionDescriptionInit | null {
+  if (!desc || !desc.type || !desc.sdp) return null;
+  return {
+    type: desc.type,
+    sdp: desc.sdp,
+  };
+}
+
+function stripUndefinedDeep(value: unknown): unknown {
+  if (value === undefined) return null;
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item));
+  }
+  const out: Record<string, unknown> = {};
+  Object.entries(value as Record<string, unknown>).forEach(([k, v]) => {
+    if (v !== undefined) {
+      out[k] = stripUndefinedDeep(v);
+    }
+  });
+  return out;
+}
 
 type LegacyNavigator = Navigator & {
   getUserMedia?: (
@@ -218,19 +275,25 @@ class RtcCallManager {
   private profileName = 'متسابق';
   private profileAvatar = '👑';
 
-  // Firebase RTDB connection & room signaling state
+  // Realtime Database connection & room signaling state
   private peerReady = false;
   private peerError: string | null = null;
   private signalingRoomId = '';
+  private serverTimeOffsetMs = 0;
+  private hasServerOffset = false;
   private unsubParticipants: (() => void) | null = null;
   private unsubSignals: (() => void) | null = null;
   private unsubConnected: (() => void) | null = null;
   private presenceTimer: ReturnType<typeof setInterval> | null = null;
   private reconcileTimer: ReturnType<typeof setInterval> | null = null;
 
-  // Native WebRTC Mesh connections (used for BOTH 1v1/4P Match Voice AND Private Video/Voice Calls)
+  // Native Mesh PeerConnections (used for BOTH 1v1/4P Match Voice AND Private Video/Voice Calls)
   private pcs = new Map<string, RTCPeerConnection>();
   private pcModeMap = new Map<string, 'match' | 'call'>();
+  private pcForceRelayMap = new Map<string, boolean>();
+  private pcCreatedAtMap = new Map<string, number>();
+  private pcDisconnectedAtMap = new Map<string, number>();
+  private peerFailCountMap = new Map<string, number>();
   private pendingIce = new Map<string, RTCIceCandidateInit[]>();
   private makingOffer = new Map<string, boolean>();
   private lastDialAttemptMap = new Map<string, number>();
@@ -280,6 +343,64 @@ class RtcCallManager {
   constructor() {
     this.peerId = this.resolvePeerId();
     this.loadBlockedPeers();
+    this.initServerTimeSync();
+    this.initNetworkChangeListeners();
+  }
+
+  private serverNow(): number {
+    return Date.now() + this.serverTimeOffsetMs;
+  }
+
+  private initServerTimeSync() {
+    try {
+      const offsetRef = ref(rtdb, '.info/serverTimeOffset');
+      onValue(
+        offsetRef,
+        (snap) => {
+          const val = snap.val();
+          if (typeof val === 'number' && !Number.isNaN(val)) {
+            this.serverTimeOffsetMs = val;
+            this.hasServerOffset = true;
+          }
+        },
+        () => {}
+      );
+    } catch {}
+  }
+
+  private initNetworkChangeListeners() {
+    if (typeof window === 'undefined') return;
+    let recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleNetworkRecovery = () => {
+      if (!this.matchMicRoomId && !this.inCall) return;
+      if (recoveryTimer) clearTimeout(recoveryTimer);
+      recoveryTimer = setTimeout(() => {
+        recoveryTimer = null;
+        if (!this.matchMicRoomId && !this.inCall) return;
+        const mode: 'match' | 'call' = this.inCall ? 'call' : 'match';
+        this.publishMediaState().catch(() => {});
+        this.pcs.forEach((pc, remotePeerId) => {
+          const state = pc.iceConnectionState;
+          if (state === 'disconnected' || state === 'failed' || state === 'checking' || state === 'new') {
+            const remotePeer = this.roomPeersMap.get(remotePeerId);
+            if (remotePeer && pc.signalingState === 'stable') {
+              void this.initiateOffer(remotePeer, mode, true);
+            }
+          }
+        });
+        this.reconcileConnections(true);
+      }, 900);
+    };
+
+    try {
+      window.addEventListener('online', scheduleNetworkRecovery);
+      const navWithConn = navigator as Navigator & {
+        connection?: { addEventListener?: (evt: string, cb: () => void) => void };
+      };
+      if (navWithConn.connection && typeof navWithConn.connection.addEventListener === 'function') {
+        navWithConn.connection.addEventListener('change', scheduleNetworkRecovery);
+      }
+    } catch {}
   }
 
   private loadBlockedPeers() {
@@ -454,6 +575,7 @@ class RtcCallManager {
       echoCancellation: true,
       noiseSuppression: true,
       autoGainControl: true,
+      channelCount: 1,
     };
   }
 
@@ -476,7 +598,7 @@ class RtcCallManager {
               const enc = params.encodings[0] as RTCRtpEncodingParameters & {
                 networkPriority?: string;
               };
-              enc.maxBitrate = 48000;
+              enc.maxBitrate = 36000;
               enc.priority = 'high';
               enc.networkPriority = 'high';
               sender.setParameters(params).catch(() => {});
@@ -960,20 +1082,27 @@ class RtcCallManager {
       () => {}
     );
 
-    // Watch all participants in this RTC room
+    // Watch all participants in this RTC room (using server-synchronized timestamps so device clock skew NEVER hides remote players!)
     const participantsRef = ref(rtdb, `rtc_rooms/${cleanRoom}/participants`);
     this.unsubParticipants = onValue(
       participantsRef,
       (snap) => {
-        const now = Date.now();
+        const now = this.serverNow();
         const raw = (snap.val() || {}) as Record<string, RtcParticipant>;
         const activeList: RtcParticipant[] = [];
         const activeIds = new Set<string>();
 
         Object.values(raw).forEach((p) => {
           if (!p || !p.peerId) return;
-          // Ignore stale ghost entries older than 75s
-          if (p.peerId !== this.peerId && p.lastSeen && now - p.lastSeen > 75000) return;
+          // Ignore stale ghost entries older than 120s (only once server clock offset is synced)
+          if (
+            this.hasServerOffset &&
+            p.peerId !== this.peerId &&
+            typeof p.lastSeen === 'number' &&
+            now - p.lastSeen > 120000
+          ) {
+            return;
+          }
           if (this.blockedPeersMap.has(p.peerId)) return;
           activeList.push(p);
           activeIds.add(p.peerId);
@@ -983,6 +1112,7 @@ class RtcCallManager {
         Array.from(this.roomPeersMap.keys()).forEach((pid) => {
           if (!activeIds.has(pid)) {
             this.roomPeersMap.delete(pid);
+            this.peerFailCountMap.delete(pid);
             this.removeRemotePeer(pid);
           }
         });
@@ -1008,17 +1138,28 @@ class RtcCallManager {
       () => {}
     );
 
-    // Listen to incoming WebRTC signals (offer / answer / ice / ring / hangup / reject)
+    // Listen to incoming signals (offer / answer / ice / ring / hangup / reject)
+    // Uses server-synchronized timestamps so players in different countries/clocks NEVER drop signals!
     const signalsRef = ref(rtdb, `rtc_rooms/${cleanRoom}/signals`);
-    const listenStartedAt = Date.now() - 8000;
     this.unsubSignals = onChildAdded(
       signalsRef,
       (snap) => {
         const sig = snap.val() as RtcSignalPayload | null;
         if (!sig || !sig.fromId || sig.fromId === this.peerId) return;
-        if (sig.ts && sig.ts < listenStartedAt) return;
         const sigKey = snap.key || sig.id;
         if (sig.toId && sig.toId !== this.peerId) return;
+
+        // Filter truly expired signals using Firebase server-synced clock (90s window)
+        if (this.hasServerOffset && typeof sig.ts === 'number') {
+          const ageMs = this.serverNow() - sig.ts;
+          if (ageMs > 90000) {
+            // Clean up old stale targeted signals so future joins stay fast
+            if (sig.toId === this.peerId && snap.key) {
+              remove(ref(rtdb, `rtc_rooms/${cleanRoom}/signals/${snap.key}`)).catch(() => {});
+            }
+            return;
+          }
+        }
 
         void this.handleIncomingSignal({ ...sig, id: sig.id || sigKey || '' });
 
@@ -1030,7 +1171,7 @@ class RtcCallManager {
       () => {}
     );
 
-    // Heartbeat presence every 15s + periodic WebRTC reconciler
+    // Heartbeat presence every 15s + periodic reconciler
     this.presenceTimer = setInterval(() => {
       if (this.signalingRoomId) {
         this.publishMediaState().catch(() => {});
@@ -1039,7 +1180,7 @@ class RtcCallManager {
 
     this.reconcileTimer = setInterval(() => {
       this.runPeriodicReconciler();
-    }, 2400);
+    }, 2500);
   }
 
   private disconnectFirebaseSignaling() {
@@ -1084,7 +1225,7 @@ class RtcCallManager {
     if (!cleanRoom || !cleanPeer) return;
 
     const participantRef = ref(rtdb, `rtc_rooms/${cleanRoom}/participants/${cleanPeer}`);
-    const payload: RtcParticipant = {
+    const payload: Record<string, unknown> = {
       peerId: this.peerId,
       name: this.profileName,
       avatar: this.profileAvatar,
@@ -1092,7 +1233,7 @@ class RtcCallManager {
       micOn: this.micOn,
       camOn: this.camOn,
       inCall,
-      lastSeen: Date.now(),
+      lastSeen: serverTimestamp(),
     };
 
     try {
@@ -1121,8 +1262,8 @@ class RtcCallManager {
       type,
       callMode: callMode || this.callMode,
       matchMic: Boolean(matchMic),
-      payload: payload ?? null,
-      ts: Date.now(),
+      payload: stripUndefinedDeep(payload ?? null),
+      ts: serverTimestamp(),
     };
     if (toId) data.toId = toId;
 
@@ -1138,7 +1279,7 @@ class RtcCallManager {
       this.emit();
       return;
     }
-    const cleanRoom = (roomId || '').trim();
+    const cleanRoom = (roomId || '').trim().toUpperCase();
     if (!cleanRoom) return;
     if (this.watchedRoomId === cleanRoom && this.signalingRoomId === sanitizeFirebaseKey(cleanRoom)) {
       return;
@@ -1164,6 +1305,7 @@ class RtcCallManager {
     this.activeRoomId = '';
     this.participants = [];
     this.roomPeersMap.clear();
+    this.peerFailCountMap.clear();
     this.closeAllPcs();
     this.disconnectFirebaseSignaling();
     this.emit();
@@ -1175,7 +1317,7 @@ class RtcCallManager {
       this.emit();
       return;
     }
-    const raw = (roomId || '').trim();
+    const raw = (roomId || '').trim().toUpperCase();
     if (!raw) return;
     const matchChannel = `voice_${raw}`;
     if (this.inCall) return;
@@ -1199,8 +1341,9 @@ class RtcCallManager {
     this.roomPeersMap.clear();
     this.matchRemoteStreamsMap.clear();
     this.lastDialAttemptMap.clear();
+    this.peerFailCountMap.clear();
 
-    // Acquire microphone track FIRST before exchanging any WebRTC signaling!
+    // Acquire microphone track FIRST before exchanging any signaling!
     await this.ensureAutoMicActive().catch(() => {});
     if (this.matchMicRoomId !== matchChannel || this.inCall) return;
 
@@ -1214,6 +1357,7 @@ class RtcCallManager {
 
   public stopMatchMicSession() {
     this.lastDialAttemptMap.clear();
+    this.peerFailCountMap.clear();
     this.closeAllPcs();
     if (!this.matchMicRoomId) return;
     this.matchMicRoomId = '';
@@ -1229,9 +1373,9 @@ class RtcCallManager {
   }
 
   // =========================================================================
-  // Native WebRTC Mesh PeerConnection Engine (with Metered TURN)
+  // Native Mesh PeerConnection Engine (Global STUN + Multi-Region TURN/TLS Relay)
   // =========================================================================
-  private closePc(remotePeerId: string) {
+  private closePc(remotePeerId: string, preservePendingIce = false) {
     const pc = this.pcs.get(remotePeerId);
     if (pc) {
       try {
@@ -1244,30 +1388,49 @@ class RtcCallManager {
       this.pcs.delete(remotePeerId);
     }
     this.pcModeMap.delete(remotePeerId);
-    this.pendingIce.delete(remotePeerId);
+    this.pcForceRelayMap.delete(remotePeerId);
+    this.pcCreatedAtMap.delete(remotePeerId);
+    this.pcDisconnectedAtMap.delete(remotePeerId);
+    if (!preservePendingIce) {
+      this.pendingIce.delete(remotePeerId);
+    }
     this.makingOffer.delete(remotePeerId);
     this.remoteTrackStreams.delete(remotePeerId);
   }
 
   private closeAllPcs() {
-    Array.from(this.pcs.keys()).forEach((pid) => this.closePc(pid));
+    Array.from(this.pcs.keys()).forEach((pid) => this.closePc(pid, false));
     this.pcs.clear();
     this.pcModeMap.clear();
+    this.pcForceRelayMap.clear();
+    this.pcCreatedAtMap.clear();
+    this.pcDisconnectedAtMap.clear();
     this.pendingIce.clear();
     this.makingOffer.clear();
     this.remoteTrackStreams.clear();
   }
 
+  private shouldUseRelayOnly(remotePeerId: string): boolean {
+    const fails = this.peerFailCountMap.get(remotePeerId) || 0;
+    // Escalate to relay-only (TURN TCP/TLS 443) immediately after 1st cross-network failure
+    return fails > 0 && fails % 2 === 1;
+  }
+
   private createOrGetPc(
     remotePeer: RtcParticipant,
-    mode: 'match' | 'call'
+    mode: 'match' | 'call',
+    overrideForceRelay?: boolean
   ): RTCPeerConnection {
+    const forceRelay =
+      overrideForceRelay !== undefined ? overrideForceRelay : this.shouldUseRelayOnly(remotePeer.peerId);
     const existing = this.pcs.get(remotePeer.peerId);
     if (
       existing &&
       this.pcModeMap.get(remotePeer.peerId) === mode &&
+      (overrideForceRelay === undefined || this.pcForceRelayMap.get(remotePeer.peerId) === forceRelay) &&
       existing.signalingState !== 'closed' &&
       existing.connectionState !== 'closed' &&
+      existing.connectionState !== 'failed' &&
       existing.iceConnectionState !== 'failed' &&
       existing.iceConnectionState !== 'closed'
     ) {
@@ -1276,24 +1439,28 @@ class RtcCallManager {
     }
 
     if (existing) {
-      this.closePc(remotePeer.peerId);
+      this.closePc(remotePeer.peerId, true);
     }
 
-    const pc = new RTCPeerConnection(RTC_CONFIG);
+    const pc = new RTCPeerConnection(buildRtcConfig(forceRelay));
     this.pcs.set(remotePeer.peerId, pc);
     this.pcModeMap.set(remotePeer.peerId, mode);
+    this.pcForceRelayMap.set(remotePeer.peerId, forceRelay);
+    this.pcCreatedAtMap.set(remotePeer.peerId, Date.now());
+    this.pcDisconnectedAtMap.delete(remotePeer.peerId);
 
     // Attach local audio (and video in video calls) BEFORE exchanging SDP
     this.attachLocalTracksToPc(pc, mode);
 
     pc.onicecandidate = (ev) => {
       const targetRoom = mode === 'match' ? this.matchMicRoomId : this.activeRoomId;
-      if (ev.candidate && targetRoom) {
+      if (ev.candidate && ev.candidate.candidate && targetRoom) {
+        const cleanCandidate = sanitizeIceCandidateForFirebase(ev.candidate);
         this.sendFirebaseSignal(
           targetRoom,
           remotePeer.peerId,
           'ice',
-          { candidate: ev.candidate.toJSON() },
+          { candidate: cleanCandidate },
           mode === 'match' ? 'audio' : this.callMode,
           mode === 'match'
         ).catch(() => {});
@@ -1303,50 +1470,99 @@ class RtcCallManager {
     pc.ontrack = (ev) => {
       if (this.blockedPeersMap.has(remotePeer.peerId)) return;
 
-      let combinedRemote = this.remoteTrackStreams.get(remotePeer.peerId);
-      if (!combinedRemote) {
-        combinedRemote =
-          ev.streams && ev.streams[0] ? new MediaStream(ev.streams[0].getTracks()) : new MediaStream();
-      }
-      if (!combinedRemote.getTracks().some((t) => t.id === ev.track.id)) {
-        combinedRemote.addTrack(ev.track);
-      }
-      // Fresh MediaStream wrapper triggers React <video>/<audio> ref updates cleanly when video track arrives after audio
-      const freshStream = new MediaStream(combinedRemote.getTracks());
-      this.remoteTrackStreams.set(remotePeer.peerId, freshStream);
+      try {
+        ev.track.enabled = true;
+      } catch {}
 
-      const known = this.roomPeersMap.get(remotePeer.peerId) || remotePeer;
-      const hasLiveVideo = freshStream.getVideoTracks().some((t) => t.readyState === 'live');
-      const entry: RemotePeerStream = {
-        peerId: remotePeer.peerId,
-        name: known.name || 'متسابق',
-        avatar: known.avatar || '👤',
-        stream: freshStream,
-        micOn: known.micOn ?? true,
-        camOn: mode === 'call' ? (known.camOn || hasLiveVideo) : false,
-        callMode: mode === 'call' ? (hasLiveVideo || known.callMode === 'video' ? 'video' : 'audio') : 'audio',
+      const publishRemoteStream = () => {
+        if (this.blockedPeersMap.has(remotePeer.peerId)) return;
+        let combinedRemote = this.remoteTrackStreams.get(remotePeer.peerId);
+        if (!combinedRemote) {
+          combinedRemote =
+            ev.streams && ev.streams[0]
+              ? new MediaStream(ev.streams[0].getTracks())
+              : new MediaStream();
+        }
+        if (!combinedRemote.getTracks().some((t) => t.id === ev.track.id)) {
+          combinedRemote.addTrack(ev.track);
+        }
+        // Fresh MediaStream wrapper triggers React <video>/<audio> ref updates cleanly
+        const freshStream = new MediaStream(combinedRemote.getTracks());
+        this.remoteTrackStreams.set(remotePeer.peerId, freshStream);
+
+        const known = this.roomPeersMap.get(remotePeer.peerId) || remotePeer;
+        const hasLiveVideo = freshStream.getVideoTracks().some((t) => t.readyState === 'live');
+        const entry: RemotePeerStream = {
+          peerId: remotePeer.peerId,
+          name: known.name || 'متسابق',
+          avatar: known.avatar || '👤',
+          stream: freshStream,
+          micOn: known.micOn ?? true,
+          camOn: mode === 'call' ? known.camOn || hasLiveVideo : false,
+          callMode:
+            mode === 'call' ? (hasLiveVideo || known.callMode === 'video' ? 'video' : 'audio') : 'audio',
+        };
+
+        if (mode === 'match') {
+          this.matchRemoteStreamsMap.set(remotePeer.peerId, entry);
+        } else {
+          this.remoteStreamsMap.set(remotePeer.peerId, entry);
+        }
+        this.emit();
       };
 
-      if (mode === 'match') {
-        this.matchRemoteStreamsMap.set(remotePeer.peerId, entry);
-      } else {
-        this.remoteStreamsMap.set(remotePeer.peerId, entry);
-      }
+      publishRemoteStream();
+
+      // Over international/mobile relays, tracks often arrive muted until first SRTP packet passes
+      ev.track.onunmute = () => {
+        publishRemoteStream();
+      };
+    };
+
+    const handleFailure = () => {
+      if (this.pcs.get(remotePeer.peerId) !== pc) return;
+      const nextFail = (this.peerFailCountMap.get(remotePeer.peerId) || 0) + 1;
+      this.peerFailCountMap.set(remotePeer.peerId, nextFail);
+      this.closePc(remotePeer.peerId, false);
+      this.remoteStreamsMap.delete(remotePeer.peerId);
+      this.matchRemoteStreamsMap.delete(remotePeer.peerId);
+      // Allow immediate retry on next reconciler tick (now escalating to relay-only TURN TLS)
+      this.lastDialAttemptMap.delete(remotePeer.peerId);
       this.emit();
+      setTimeout(() => {
+        if (this.matchMicRoomId || this.inCall) {
+          this.reconcileConnections(true);
+        }
+      }, 600);
     };
 
     pc.oniceconnectionstatechange = () => {
       const state = pc.iceConnectionState;
       if (state === 'connected' || state === 'completed') {
+        this.pcDisconnectedAtMap.delete(remotePeer.peerId);
+        this.peerFailCountMap.delete(remotePeer.peerId);
         this.tuneAudioSender(pc);
-      }
-      if (state === 'failed' || state === 'closed') {
-        if (this.pcs.get(remotePeer.peerId) === pc) {
-          this.closePc(remotePeer.peerId);
-          this.remoteStreamsMap.delete(remotePeer.peerId);
-          this.matchRemoteStreamsMap.delete(remotePeer.peerId);
-          this.emit();
+      } else if (state === 'disconnected') {
+        if (!this.pcDisconnectedAtMap.has(remotePeer.peerId)) {
+          this.pcDisconnectedAtMap.set(remotePeer.peerId, Date.now());
         }
+      } else if (state === 'failed' || state === 'closed') {
+        handleFailure();
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      const state = pc.connectionState;
+      if (state === 'connected') {
+        this.pcDisconnectedAtMap.delete(remotePeer.peerId);
+        this.peerFailCountMap.delete(remotePeer.peerId);
+        this.tuneAudioSender(pc);
+      } else if (state === 'disconnected') {
+        if (!this.pcDisconnectedAtMap.has(remotePeer.peerId)) {
+          this.pcDisconnectedAtMap.set(remotePeer.peerId, Date.now());
+        }
+      } else if (state === 'failed' || state === 'closed') {
+        handleFailure();
       }
     };
 
@@ -1428,7 +1644,8 @@ class RtcCallManager {
       ) {
         await this.acquireMicrophone(true).catch(() => false);
       }
-      const pc = this.createOrGetPc(remotePeer, mode);
+      const forceRelay = this.shouldUseRelayOnly(remotePeer.peerId);
+      const pc = this.createOrGetPc(remotePeer, mode, forceRelay);
       if (pc.signalingState !== 'stable') return;
       const offer = await pc.createOffer({
         offerToReceiveAudio: true,
@@ -1439,11 +1656,13 @@ class RtcCallManager {
         return;
       }
       await pc.setLocalDescription(offer);
+      const cleanSdp = sanitizeSdpForFirebase(pc.localDescription || offer);
+      if (!cleanSdp) return;
       await this.sendFirebaseSignal(
         targetRoom,
         remotePeer.peerId,
         'offer',
-        { sdp: pc.localDescription?.toJSON ? pc.localDescription.toJSON() : { type: offer.type, sdp: offer.sdp } },
+        { sdp: cleanSdp, forceRelay },
         mode === 'match' ? 'audio' : this.callMode,
         mode === 'match'
       );
@@ -1477,22 +1696,67 @@ class RtcCallManager {
       const streamMap = mode === 'match' ? this.matchRemoteStreamsMap : this.remoteStreamsMap;
       if (existing && this.pcModeMap.get(remotePeer.peerId) === mode) {
         const iceState = existing.iceConnectionState;
-        const hasStream = streamMap.has(remotePeer.peerId);
+        const connState = existing.connectionState;
+        const createdAt = this.pcCreatedAtMap.get(remotePeer.peerId) || nowMs;
+        const disconnectedAt = this.pcDisconnectedAtMap.get(remotePeer.peerId);
+
+        // Healthy active connection
         if (
-          (hasStream || iceState === 'connected' || iceState === 'completed' || iceState === 'checking') &&
+          (iceState === 'connected' || iceState === 'completed' || connState === 'connected') &&
           iceState !== 'failed' &&
-          iceState !== 'closed'
+          iceState !== 'closed' &&
+          connState !== 'failed' &&
+          connState !== 'closed'
         ) {
           return;
         }
-        if (!forceRetry) return;
-        const lastDial = this.lastDialAttemptMap.get(remotePeer.peerId) || 0;
-        if (nowMs - lastDial < 5500) return;
-        this.closePc(remotePeer.peerId);
+
+        // Recover smoothly from temporary 4G/Wi-Fi disconnects via ICE restart first, then relay rebuild
+        if (iceState === 'disconnected' || connState === 'disconnected') {
+          if (!disconnectedAt) {
+            this.pcDisconnectedAtMap.set(remotePeer.peerId, nowMs);
+            return;
+          }
+          const downFor = nowMs - disconnectedAt;
+          if (downFor < 5000) return;
+          if (downFor < 11000) {
+            const lastDial = this.lastDialAttemptMap.get(remotePeer.peerId) || 0;
+            if (nowMs - lastDial >= 4500 && existing.signalingState === 'stable') {
+              this.lastDialAttemptMap.set(remotePeer.peerId, nowMs);
+              void this.initiateOffer(remotePeer, mode, true);
+            }
+            return;
+          }
+          // Disconnected > 11s -> escalate to relay-only TURN TLS and rebuild
+          const nextFail = (this.peerFailCountMap.get(remotePeer.peerId) || 0) + 1;
+          this.peerFailCountMap.set(remotePeer.peerId, nextFail);
+          this.closePc(remotePeer.peerId, false);
+          streamMap.delete(remotePeer.peerId);
+          this.emit();
+        } else {
+          // Give cross-network / international TURN handshakes up to 12 seconds to finish connecting
+          const hasStream = streamMap.has(remotePeer.peerId);
+          if (
+            (iceState === 'checking' || iceState === 'new') &&
+            nowMs - createdAt < 12000
+          ) {
+            return;
+          }
+          if (!forceRetry) return;
+          if (hasStream && iceState === 'checking' && nowMs - createdAt < 16000) {
+            return;
+          }
+          // Timed out without reaching connected -> increment fail count so next attempt forces TURN TLS relay!
+          const nextFail = (this.peerFailCountMap.get(remotePeer.peerId) || 0) + 1;
+          this.peerFailCountMap.set(remotePeer.peerId, nextFail);
+          this.closePc(remotePeer.peerId, false);
+          streamMap.delete(remotePeer.peerId);
+          this.emit();
+        }
       }
 
       const lastDial = this.lastDialAttemptMap.get(remotePeer.peerId) || 0;
-      if (nowMs - lastDial < 2500) return;
+      if (nowMs - lastDial < 3000) return;
 
       if (this.peerId < remotePeer.peerId) {
         this.lastDialAttemptMap.set(remotePeer.peerId, nowMs);
@@ -1504,7 +1768,8 @@ class RtcCallManager {
           this.lastDialAttemptMap.set(seenKey, nowMs);
           return;
         }
-        if (nowMs - firstSeen >= 4000) {
+        // Give impolite peer 8.5s to initiate cleanly across international links before polite fallback offers
+        if (nowMs - firstSeen >= 8500) {
           this.lastDialAttemptMap.set(remotePeer.peerId, nowMs);
           void this.initiateOffer(remotePeer, mode);
         }
@@ -1544,7 +1809,9 @@ class RtcCallManager {
     this.pcs.forEach((pc, pid) => {
       const iceState = pc.iceConnectionState;
       if (iceState === 'failed' || iceState === 'closed' || pc.connectionState === 'failed') {
-        this.closePc(pid);
+        const nextFail = (this.peerFailCountMap.get(pid) || 0) + 1;
+        this.peerFailCountMap.set(pid, nextFail);
+        this.closePc(pid, false);
         this.remoteStreamsMap.delete(pid);
         this.matchRemoteStreamsMap.delete(pid);
         this.emit();
@@ -1555,7 +1822,7 @@ class RtcCallManager {
   }
 
   // =========================================================================
-  // Private Voice & Video Calls (Firebase RTDB + Metered TURN WebRTC)
+  // Private Voice & Video Calls
   // =========================================================================
   public async startCall(roomId: string, mode: CallMode): Promise<boolean> {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -1563,11 +1830,12 @@ class RtcCallManager {
       this.emit();
       return false;
     }
-    const cleanRoom = (roomId || '').trim();
+    const cleanRoom = (roomId || '').trim().toUpperCase();
     if (!cleanRoom) return false;
 
     this.unlockAudioContextInGesture();
     this.closeAllPcs();
+    this.peerFailCountMap.clear();
     this.matchMicRoomId = '';
     this.activeRoomId = cleanRoom;
     this.watchedRoomId = cleanRoom;
@@ -1754,7 +2022,7 @@ class RtcCallManager {
       if (mode === 'match' && (!this.matchMicRoomId || this.inCall)) return;
       if (mode === 'call' && !this.inCall) return;
 
-      const p = (sig.payload || {}) as { sdp?: RTCSessionDescriptionInit };
+      const p = (sig.payload || {}) as { sdp?: RTCSessionDescriptionInit; forceRelay?: boolean };
       if (!p.sdp) return;
 
       const remoteInfo: RtcParticipant = this.roomPeersMap.get(sig.fromId) || {
@@ -1777,7 +2045,15 @@ class RtcCallManager {
         return;
       }
       if (offerCollision && isPolite && existing) {
-        this.closePc(sig.fromId);
+        try {
+          if (existing.signalingState === 'have-local-offer') {
+            await existing.setLocalDescription({ type: 'rollback' });
+          } else {
+            this.closePc(sig.fromId, true);
+          }
+        } catch {
+          this.closePc(sig.fromId, true);
+        }
       }
 
       try {
@@ -1787,26 +2063,25 @@ class RtcCallManager {
         ) {
           await this.acquireMicrophone(true).catch(() => false);
         }
-        const pc = this.createOrGetPc(remoteInfo, mode);
+        const wantRelay = Boolean(p.forceRelay) || this.shouldUseRelayOnly(sig.fromId);
+        const pc = this.createOrGetPc(remoteInfo, mode, wantRelay);
         await pc.setRemoteDescription(new RTCSessionDescription(p.sdp));
         await this.drainPendingIce(sig.fromId, pc);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
+        const cleanAnswer = sanitizeSdpForFirebase(pc.localDescription || answer);
+        if (!cleanAnswer) return;
         const targetRoom = mode === 'match' ? this.matchMicRoomId : this.activeRoomId;
         await this.sendFirebaseSignal(
           targetRoom,
           sig.fromId,
           'answer',
-          {
-            sdp: pc.localDescription?.toJSON
-              ? pc.localDescription.toJSON()
-              : { type: answer.type, sdp: answer.sdp },
-          },
+          { sdp: cleanAnswer },
           mode === 'match' ? 'audio' : this.callMode,
           mode === 'match'
         );
       } catch {
-        this.closePc(sig.fromId);
+        this.closePc(sig.fromId, false);
       }
       return;
     }
@@ -1820,21 +2095,30 @@ class RtcCallManager {
         await pc.setRemoteDescription(new RTCSessionDescription(p.sdp));
         await this.drainPendingIce(sig.fromId, pc);
       } catch {
-        this.closePc(sig.fromId);
+        this.closePc(sig.fromId, false);
       }
       return;
     }
 
     if (sig.type === 'ice') {
       const p = (sig.payload || {}) as { candidate?: RTCIceCandidateInit };
-      if (!p.candidate) return;
+      if (!p.candidate || !p.candidate.candidate) return;
       const pc = this.pcs.get(sig.fromId);
-      if (pc && pc.remoteDescription) {
+      if (pc && pc.remoteDescription && pc.signalingState !== 'closed') {
         pc.addIceCandidate(new RTCIceCandidate(p.candidate)).catch(() => {});
       } else {
         const q = this.pendingIce.get(sig.fromId) || [];
-        if (q.length < 50) {
+        if (q.length < 150) {
           q.push(p.candidate);
+          this.pendingIce.set(sig.fromId, q);
+        } else if (p.candidate.candidate.includes('typ relay')) {
+          // Never drop TURN relay candidates if queue is full; evict an older host candidate instead
+          const hostIdx = q.findIndex((c) => (c.candidate || '').includes('typ host'));
+          if (hostIdx !== -1) {
+            q[hostIdx] = p.candidate;
+          } else {
+            q[q.length - 1] = p.candidate;
+          }
           this.pendingIce.set(sig.fromId, q);
         }
       }
