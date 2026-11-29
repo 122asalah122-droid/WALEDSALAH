@@ -9,7 +9,11 @@ import {
   serverTimestamp,
 } from 'firebase/database';
 import { rtdb, sanitizeFirebaseKey } from './firebaseClient';
+import { rewardedAdService } from './rewardedAdService';
 import { ChatMessage } from '../types/game';
+
+export const MIC_REWARD_DURATION_SEC = 600; // 10 minutes
+export const CAM_REWARD_DURATION_SEC = 180; // 3 minutes
 
 export type CallMode = 'audio' | 'video';
 
@@ -57,8 +61,10 @@ export interface RtcSnapshot {
   micOn: boolean;
   micReady: boolean;
   micLevel: number;
+  micRemainingSec: number;
   micPermissionError: string | null;
   camOn: boolean;
+  camRemainingSec: number;
   facingMode: 'user' | 'environment';
   speakerMuted: boolean;
   inCall: boolean;
@@ -304,13 +310,15 @@ class RtcCallManager {
   private camStream: MediaStream | null = null;
   private combinedStream: MediaStream | null = null;
 
-  private micOn = true;
-  private userDisabledMic = false;
+  private micOn = false;
+  private userDisabledMic = true;
   private micReady = false;
   private micLevel = 0;
+  private micRemainingSec = 0;
   private micPermissionError: string | null = null;
 
   private camOn = false;
+  private camRemainingSec = 0;
   private facingMode: 'user' | 'environment' = 'user';
   private speakerMuted = false;
 
@@ -321,6 +329,7 @@ class RtcCallManager {
   private watchedRoomId = '';
   private callDurationSec = 0;
   private callTimer: ReturnType<typeof setInterval> | null = null;
+  private mediaQuotaTimer: ReturnType<typeof setInterval> | null = null;
   private silentAudioCtx: AudioContext | null = null;
   private silentAudioStream: MediaStream | null = null;
 
@@ -520,8 +529,10 @@ class RtcCallManager {
       micOn: this.micOn,
       micReady: this.micReady,
       micLevel: this.micLevel,
+      micRemainingSec: this.micRemainingSec,
       micPermissionError: this.micPermissionError,
       camOn: this.camOn,
+      camRemainingSec: this.camRemainingSec,
       facingMode: this.facingMode,
       speakerMuted: this.speakerMuted,
       inCall: this.inCall,
@@ -562,12 +573,14 @@ class RtcCallManager {
   // Audio & Video Media Acquisition (Android WebView Friendly)
   // =========================================================================
   public async ensureAutoMicActive(): Promise<boolean> {
-    if (this.userDisabledMic) {
+    if (this.userDisabledMic || this.micRemainingSec <= 0) {
       this.micOn = false;
       this.emit();
       return false;
     }
-    return this.acquireMicrophone(true);
+    const ok = await this.acquireMicrophone(true);
+    if (ok) this.ensureMediaQuotaTicker();
+    return ok;
   }
 
   private getVoiceAudioConstraints(): MediaTrackConstraints {
@@ -698,25 +711,18 @@ class RtcCallManager {
       return { granted: false, error: err };
     }
 
-    this.userDisabledMic = false;
     this.unlockAudioContextInGesture();
 
-    if (this.micStream && this.micStream.getAudioTracks().some((t) => t.readyState === 'live')) {
-      this.micStream.getAudioTracks().forEach((t) => {
-        t.enabled = true;
-        try {
-          if ('contentHint' in t) t.contentHint = 'speech';
-        } catch {}
-      });
-      this.micOn = true;
-      this.micReady = true;
-      this.micPermissionError = null;
-      this.rebuildCombinedStream();
-      this.syncTracksToAllPcs();
-      this.emit();
-      return { granted: true };
+    if (this.micRemainingSec > 0 && !this.userDisabledMic) {
+      const ok = await this.acquireMicrophone(true);
+      if (ok) {
+        this.ensureMediaQuotaTicker();
+        return { granted: true };
+      }
+      return { granted: false, error: this.micPermissionError || undefined };
     }
 
+    // Request/verify microphone permission only, then stop probe track until unlocked via Rewarded Ad
     let stream: MediaStream | null = null;
     try {
       stream = await getUserMediaSafe({
@@ -735,19 +741,12 @@ class RtcCallManager {
       }
     }
 
-    this.micStream = stream;
     stream.getAudioTracks().forEach((t) => {
-      t.enabled = true;
       try {
-        if ('contentHint' in t) t.contentHint = 'speech';
+        t.stop();
       } catch {}
     });
-    this.micOn = true;
-    this.micReady = true;
     this.micPermissionError = null;
-    this.startMicLevelMonitor(stream);
-    this.rebuildCombinedStream();
-    this.syncTracksToAllPcs();
     this.emit();
     return { granted: true };
   }
@@ -864,13 +863,93 @@ class RtcCallManager {
     return false;
   }
 
+  private stopMicrophoneTracks() {
+    if (this.levelTimer !== null) {
+      clearInterval(this.levelTimer);
+      this.levelTimer = null;
+    }
+    if (this.micStream) {
+      this.micStream.getAudioTracks().forEach((audioTrack) => {
+        try {
+          audioTrack.stop();
+        } catch {}
+      });
+      this.micStream = null;
+    }
+    if (this.combinedStream) {
+      this.combinedStream.getAudioTracks().forEach((audioTrack) => {
+        try {
+          audioTrack.stop();
+        } catch {}
+      });
+    }
+    this.micOn = false;
+    this.micReady = false;
+    this.micLevel = 0;
+    this.rebuildCombinedStream();
+    this.syncTracksToAllPcs();
+  }
+
   private stopCamera() {
     if (this.camStream) {
-      this.camStream.getTracks().forEach((t) => t.stop());
+      this.camStream.getVideoTracks().forEach((videoTrack) => {
+        try {
+          videoTrack.stop();
+        } catch {}
+      });
+      this.camStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {}
+      });
       this.camStream = null;
     }
     this.camOn = false;
     this.rebuildCombinedStream();
+  }
+
+  private stopMediaQuotaTickerIfIdle() {
+    if (!this.micOn && !this.camOn && this.mediaQuotaTimer) {
+      clearInterval(this.mediaQuotaTimer);
+      this.mediaQuotaTimer = null;
+    }
+  }
+
+  private ensureMediaQuotaTicker() {
+    if (this.mediaQuotaTimer) return;
+    this.mediaQuotaTimer = setInterval(() => {
+      let changed = false;
+
+      if (this.micOn && this.micRemainingSec > 0) {
+        this.micRemainingSec = Math.max(0, this.micRemainingSec - 1);
+        changed = true;
+        if (this.micRemainingSec === 0) {
+          this.userDisabledMic = true;
+          this.stopMicrophoneTracks();
+          if (this.inCall || this.matchMicRoomId) {
+            void this.publishMediaState();
+          }
+        }
+      }
+
+      if (this.camOn && this.camRemainingSec > 0) {
+        this.camRemainingSec = Math.max(0, this.camRemainingSec - 1);
+        changed = true;
+        if (this.camRemainingSec === 0) {
+          this.stopCamera();
+          this.callMode = 'audio';
+          this.syncTracksToAllPcs();
+          if (this.inCall || this.matchMicRoomId) {
+            void this.publishMediaState();
+          }
+        }
+      }
+
+      this.stopMediaQuotaTickerIfIdle();
+      if (changed) {
+        this.emit();
+      }
+    }, 1000);
   }
 
   private startMicLevelMonitor(stream: MediaStream) {
@@ -919,36 +998,47 @@ class RtcCallManager {
   }
 
   public async toggleMic(): Promise<boolean> {
-    const next = !this.micOn;
-    this.userDisabledMic = !next;
-    if (next) {
-      this.unlockAudioContextInGesture();
-      const ok = await this.acquireMicrophone(true);
-      if (ok && (this.inCall || this.matchMicRoomId)) {
-        this.syncTracksToAllPcs();
-        await this.publishMediaState();
-        this.reconcileConnections();
-      }
-      return ok;
-    } else {
-      this.micOn = false;
-      this.micLevel = 0;
-      if (this.micStream) {
-        this.micStream.getAudioTracks().forEach((t) => {
-          t.enabled = false;
-        });
-      }
-      if (this.combinedStream) {
-        this.combinedStream.getAudioTracks().forEach((t) => {
-          t.enabled = false;
-        });
-      }
+    // Manual OFF: pause countdown cleanly (preserving remaining time) & stop hardware track
+    if (this.micOn) {
+      this.userDisabledMic = true;
+      this.stopMicrophoneTracks();
+      this.stopMediaQuotaTickerIfIdle();
       if (this.inCall || this.matchMicRoomId) {
         await this.publishMediaState();
       }
       this.emit();
       return false;
     }
+
+    // Turning ON: if no time balance remains, show 2s toast -> Rewarded Ad -> grant 10 minutes (600s)
+    if (this.micRemainingSec <= 0) {
+      const unlocked = await rewardedAdService.requestUnlock('mic');
+      if (!unlocked) {
+        this.micOn = false;
+        this.userDisabledMic = true;
+        this.emit();
+        return false;
+      }
+      this.micRemainingSec = MIC_REWARD_DURATION_SEC;
+    }
+
+    // Resume directly from remaining balance (or freshly unlocked 600s)
+    this.userDisabledMic = false;
+    this.unlockAudioContextInGesture();
+    const ok = await this.acquireMicrophone(true);
+    if (ok) {
+      this.ensureMediaQuotaTicker();
+      if (this.inCall || this.matchMicRoomId) {
+        this.syncTracksToAllPcs();
+        await this.publishMediaState();
+        this.reconcileConnections();
+      }
+    } else {
+      this.micOn = false;
+      this.userDisabledMic = true;
+      this.emit();
+    }
+    return ok;
   }
 
   private rebuildCombinedStream() {
@@ -1358,6 +1448,8 @@ class RtcCallManager {
   public stopMatchMicSession() {
     this.lastDialAttemptMap.clear();
     this.peerFailCountMap.clear();
+    this.stopMicrophoneTracks();
+    this.stopMediaQuotaTickerIfIdle();
     this.closeAllPcs();
     if (!this.matchMicRoomId) return;
     this.matchMicRoomId = '';
@@ -1640,6 +1732,7 @@ class RtcCallManager {
     try {
       if (
         !this.userDisabledMic &&
+        this.micRemainingSec > 0 &&
         (!this.micStream || !this.micStream.getAudioTracks().some((t) => t.readyState === 'live'))
       ) {
         await this.acquireMicrophone(true).catch(() => false);
@@ -1789,14 +1882,17 @@ class RtcCallManager {
       }
     } catch {}
 
-    if (!this.userDisabledMic) {
+    if (!this.userDisabledMic && this.micRemainingSec > 0) {
       const hasLiveMic =
         Boolean(this.micStream) &&
         this.micStream!.getAudioTracks().some((t) => t.readyState === 'live');
       if (!hasLiveMic) {
         this.acquireMicrophone(true)
           .then((ok) => {
-            if (ok) this.syncTracksToAllPcs();
+            if (ok) {
+              this.ensureMediaQuotaTicker();
+              this.syncTracksToAllPcs();
+            }
           })
           .catch(() => {});
       } else {
@@ -1833,6 +1929,26 @@ class RtcCallManager {
     const cleanRoom = (roomId || '').trim().toUpperCase();
     if (!cleanRoom) return false;
 
+    // Gate media opening behind 2s floating toast + Rewarded Ad when balance is 0
+    if (mode === 'video') {
+      if (this.camRemainingSec <= 0) {
+        const unlocked = await rewardedAdService.requestUnlock('camera');
+        if (!unlocked) return false;
+        this.camRemainingSec = CAM_REWARD_DURATION_SEC;
+        if (this.micRemainingSec <= 0) {
+          this.micRemainingSec = CAM_REWARD_DURATION_SEC;
+        }
+      }
+      this.userDisabledMic = false;
+    } else {
+      if (this.micRemainingSec <= 0) {
+        const unlocked = await rewardedAdService.requestUnlock('mic');
+        if (!unlocked) return false;
+        this.micRemainingSec = MIC_REWARD_DURATION_SEC;
+      }
+      this.userDisabledMic = false;
+    }
+
     this.unlockAudioContextInGesture();
     this.closeAllPcs();
     this.peerFailCountMap.clear();
@@ -1849,14 +1965,15 @@ class RtcCallManager {
         : 'جاري بدء الاتصال الصوتي المباشر...';
     this.emit();
 
-    // Android WebView optimization: acquire audio+video in ONE getUserMedia call inside user tap!
+    // Android WebView optimization: acquire audio+video in ONE getUserMedia call!
     if (mode === 'video') {
       await this.acquireCombinedAudioVideo(this.facingMode);
     } else {
       this.stopCamera();
-      await this.acquireMicrophone(!this.userDisabledMic);
+      await this.acquireMicrophone(true);
     }
 
+    this.ensureMediaQuotaTicker();
     this.connectFirebaseSignaling(cleanRoom);
     this.startCallTimer();
     await this.registerRoomPresence(cleanRoom, true);
@@ -1900,42 +2017,52 @@ class RtcCallManager {
   public async toggleCamera(): Promise<void> {
     if (!this.inCall) return;
     if (this.camOn) {
+      // Manual OFF: pause countdown (preserving remaining seconds) & stop video track
       this.stopCamera();
+      this.stopMediaQuotaTickerIfIdle();
       this.callMode = 'audio';
       this.syncTracksToAllPcs();
-    } else {
-      const ok = await this.acquireCamera(this.facingMode);
-      if (ok) {
-        this.callMode = 'video';
-        const addedNew = this.syncTracksToAllPcs();
-        if (addedNew) {
-          // Renegotiate SDP so remote devices immediately receive the newly added video track
-          this.pcs.forEach((_pc, remotePeerId) => {
-            const p = this.roomPeersMap.get(remotePeerId) || {
-              peerId: remotePeerId,
-              name: 'متصل',
-              avatar: '👤',
-              callMode: 'video' as CallMode,
-              micOn: true,
-              camOn: false,
-              inCall: true,
-            };
-            void this.initiateOffer(p, 'call', false);
-          });
-        }
+      await this.publishMediaState();
+      this.emit();
+      return;
+    }
+
+    // Turning ON: if no time remains, show 2s toast -> Rewarded Ad -> grant 3 minutes (180s)
+    if (this.camRemainingSec <= 0) {
+      const unlocked = await rewardedAdService.requestUnlock('camera');
+      if (!unlocked) return;
+      this.camRemainingSec = CAM_REWARD_DURATION_SEC;
+    }
+
+    const ok = await this.acquireCamera(this.facingMode);
+    if (ok) {
+      this.ensureMediaQuotaTicker();
+      this.callMode = 'video';
+      const addedNew = this.syncTracksToAllPcs();
+      if (addedNew) {
+        // Renegotiate SDP so remote devices immediately receive the newly added video track
+        this.pcs.forEach((_pc, remotePeerId) => {
+          const p = this.roomPeersMap.get(remotePeerId) || {
+            peerId: remotePeerId,
+            name: 'متصل',
+            avatar: '👤',
+            callMode: 'video' as CallMode,
+            micOn: true,
+            camOn: false,
+            inCall: true,
+          };
+          void this.initiateOffer(p, 'call', false);
+        });
       }
     }
     await this.publishMediaState();
     this.emit();
   }
 
-  /**
-   * Automatically shuts off only the camera (e.g. when the 120-minute monthly VIP video quota reaches 0)
-   * while keeping voice microphone and chat running uninterrupted.
-   */
   public async forceDisableCamera(reasonText?: string): Promise<void> {
     if (!this.camOn && this.callMode !== 'video') return;
     this.stopCamera();
+    this.stopMediaQuotaTickerIfIdle();
     this.callMode = 'audio';
     if (reasonText) {
       this.callStatusText = reasonText;
@@ -1946,6 +2073,7 @@ class RtcCallManager {
   }
 
   public async switchCamera(): Promise<void> {
+    if (!this.camOn || this.camRemainingSec <= 0) return;
     const nextFacing = this.facingMode === 'user' ? 'environment' : 'user';
     await this.acquireCamera(nextFacing);
     await this.publishMediaState();
@@ -1968,6 +2096,8 @@ class RtcCallManager {
     this.callStatusText = null;
     this.stopCallTimer();
     this.stopCamera();
+    this.stopMicrophoneTracks();
+    this.stopMediaQuotaTickerIfIdle();
     this.closeAllPcs();
     this.remoteStreamsMap.clear();
 
@@ -2059,6 +2189,7 @@ class RtcCallManager {
       try {
         if (
           !this.userDisabledMic &&
+          this.micRemainingSec > 0 &&
           (!this.micStream || !this.micStream.getAudioTracks().some((t) => t.readyState === 'live'))
         ) {
           await this.acquireMicrophone(true).catch(() => false);

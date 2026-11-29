@@ -44,6 +44,7 @@ import { sounds } from '../utils/soundEffects';
 import { speechService } from '../utils/speechService';
 import { questionTracker } from '../utils/questionTracker';
 import { rtcCallManager, RemotePeerStream } from '../services/rtcCallManager';
+import { rewardedAdService } from '../services/rewardedAdService';
 import { rewardsService, NewlyUnlockedReward } from '../services/rewardsService';
 import { AudiencePollModal } from './AudiencePollModal';
 import { PhoneFriendModal } from './PhoneFriendModal';
@@ -299,6 +300,9 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
   // Mic, Live Match Voice Bridge & Active Call state synced with rtcCallManager
   const [micOn, setMicOn] = useState<boolean>(() => rtcCallManager.getSnapshot().micOn);
   const [micLevel, setMicLevel] = useState<number>(0);
+  const [micRemainingSec, setMicRemainingSec] = useState<number>(
+    () => rtcCallManager.getSnapshot().micRemainingSec
+  );
   const [rtcInCall, setRtcInCall] = useState<boolean>(() => rtcCallManager.getSnapshot().inCall);
   const [matchRemoteStreams, setMatchRemoteStreams] = useState<RemotePeerStream[]>(
     () => rtcCallManager.getSnapshot().matchRemoteStreams
@@ -364,6 +368,7 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
     return rtcCallManager.subscribe((s) => {
       setMicOn(s.micOn);
       setMicLevel(s.micLevel);
+      setMicRemainingSec(s.micRemainingSec);
       setRtcInCall(s.inCall);
       setMatchRemoteStreams(s.matchRemoteStreams);
       setSpeakerMuted(s.speakerMuted);
@@ -1555,38 +1560,32 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
     setTimeout(() => setAutoReviveNotice(false), 2600);
   };
 
-  const handleDeclineRevive = () => {
-    setIsRevivalOpen(false);
-    setWrongConfirmOptionIdx(null);
-    if (matchType === '1v1_friend') {
-      forfeitSentRef.current = true;
-      autoAdvanceTimersRef.current.forEach((t) => clearTimeout(t));
-      autoAdvanceTimersRef.current = [];
-      speechService.stop();
-      sounds.stopTensionAmbience();
-      sounds.stopIntroTheme();
-      rtcCallManager.stopMatchMicSession();
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
+  // 1v1 Duel ONLY: Watch Rewarded Ad to continue without deducting points
+  const handleContinueWithAd = async () => {
+    if (matchType !== '1v1_friend') return;
+    const wasTimerRunning = isTimerRunning;
+    setIsTimerRunning(false);
+    const completed = await rewardedAdService.requestContinue1v1Ad();
+    if (!completed) {
+      if (wasTimerRunning && !isRoundRevealedRef.current) {
+        setIsTimerRunning(true);
       }
-      setIsTimerRunning(false);
-      setServerQuestions([]);
-      forfeitRoom({
-        roomCode,
-        playerId: myPlayerId,
-        role: myRole,
-        matchType,
-        playerName,
-      }).catch(() => {});
-      try {
-        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-        document.documentElement.scrollTop = 0;
-        document.body.scrollTop = 0;
-      } catch {}
-      onExit();
       return;
     }
+    setIsRevivalOpen(false);
     const idxToSubmit = wrongConfirmOptionIdx !== null ? wrongConfirmOptionIdx : 0;
+    setWrongConfirmOptionIdx(null);
+    submitOptionAnswer(idxToSubmit, false);
+  };
+
+  const handleDeclineRevive = () => {
+    if (matchType === '1v1_friend') {
+      void handleContinueWithAd();
+      return;
+    }
+    setIsRevivalOpen(false);
+    const idxToSubmit = wrongConfirmOptionIdx !== null ? wrongConfirmOptionIdx : 0;
+    setWrongConfirmOptionIdx(null);
     submitOptionAnswer(idxToSubmit, false);
   };
 
@@ -2414,14 +2413,22 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                   )}
                 </div>
-                <span className="text-[10px] font-black">
-                  {micOn
-                    ? lang === 'ar'
-                      ? 'المايك مفتوح'
-                      : 'Mic ON'
-                    : lang === 'ar'
-                    ? 'المايك مقفول'
-                    : 'Mic OFF'}
+                <span className="text-[10px] font-black flex items-center gap-1">
+                  <span>
+                    {micOn
+                      ? lang === 'ar'
+                        ? 'المايك مفتوح'
+                        : 'Mic ON'
+                      : lang === 'ar'
+                      ? 'المايك مقفول'
+                      : 'Mic OFF'}
+                  </span>
+                  {micRemainingSec > 0 && (
+                    <span className="font-mono text-[9px] tabular-nums opacity-90">
+                      {String(Math.floor(micRemainingSec / 60)).padStart(2, '0')}:
+                      {String(micRemainingSec % 60).padStart(2, '0')}
+                    </span>
+                  )}
                 </span>
               </button>
             </div>
@@ -3050,8 +3057,8 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
             <p className="text-xs text-slate-300 leading-relaxed">
               {matchType === '1v1_friend'
                 ? lang === 'ar'
-                  ? `رصيدك الحالي: ${userPoints} نقطة — يمكنك خصم 50 نقطة للمواصلة ومحاولة الإجابة على نفس السؤال، أو الضغط على «انسحاب» للخروج من التحدي والعودة للقائمة الرئيسية.`
-                  : `Current balance: ${userPoints} pts — Spend 50 points to continue on this question, or choose Withdraw to exit and return to the main menu.`
+                  ? `رصيدك الحالي: ${userPoints} نقطة — يمكنك خصم 50 نقطة للمواصلة ومحاولة الإجابة على نفس السؤال، أو مشاهدة إعلان قصير للتكملة بدون خصم نقاط.`
+                  : `Current balance: ${userPoints} pts — Spend 50 points to continue on this question, or watch a short ad to continue without deducting points.`
                 : lang === 'ar'
                 ? `رصيدك الحالي: ${userPoints} نقطة — يمكنك خصم 50 نقطة للمواصلة ومحاولة الإجابة على نفس السؤال، أو عدم الخصم وتسجيل الإجابة الخاطئة.`
                 : `Current balance: ${userPoints} pts — Spend 50 points to continue on this question, or record the wrong answer without deducting.`}
@@ -3062,14 +3069,14 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
                 onClick={handleDeclineRevive}
                 className={`py-2.5 px-4 font-black text-xs rounded-xl transition ${
                   matchType === '1v1_friend'
-                    ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/20'
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/20'
                     : 'bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold'
                 }`}
               >
                 {matchType === '1v1_friend'
                   ? lang === 'ar'
-                    ? 'انسحاب'
-                    : 'Withdraw'
+                    ? 'شاهد إعلان للتكملة 🎬'
+                    : 'Watch Ad to Continue 🎬'
                   : lang === 'ar'
                   ? 'لا، أكمل بدون خصم'
                   : 'No, Record Wrong'}

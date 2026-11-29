@@ -64,6 +64,7 @@ import { BadgesModal } from './components/BadgesModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { MicPermissionsModal } from './components/MicPermissionsModal';
+import { RewardedMediaOverlay } from './components/RewardedMediaOverlay';
 import { speechService } from './utils/speechService';
 import { rewardsService, NewlyUnlockedReward } from './services/rewardsService';
 import {
@@ -1736,6 +1737,9 @@ export default function App() {
         lang={lang}
         totalOfflineQuestions={questionTracker.getTotalQuestionsCount()}
       />
+
+      {/* Instant Pre-Ad Floating Toast & Rewarded Ad Overlay for Mic/Camera */}
+      <RewardedMediaOverlay />
     </div>
   );
 }

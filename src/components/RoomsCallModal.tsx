@@ -373,6 +373,12 @@ export const RoomsCallModal: React.FC<RoomsCallModalProps> = ({
                   ? (lang === 'ar' ? 'المايك مفتوح' : 'Mic Open')
                   : (lang === 'ar' ? 'المايك مقفول' : 'Mic Closed')}
               </span>
+              {snap.micRemainingSec > 0 && (
+                <span className="font-mono text-[10px] tabular-nums px-1.5 py-0.5 rounded-md bg-black/30">
+                  {String(Math.floor(snap.micRemainingSec / 60)).padStart(2, '0')}:
+                  {String(snap.micRemainingSec % 60).padStart(2, '0')}
+                </span>
+              )}
             </button>
 
             <span className="text-[11px] text-slate-300 flex items-center gap-1 font-bold">
@@ -402,6 +408,12 @@ export const RoomsCallModal: React.FC<RoomsCallModalProps> = ({
                 >
                   <Video className="w-4 h-4" />
                   <span>{lang === 'ar' ? 'مكالمة فيديو' : 'Video Call'}</span>
+                  {snap.camRemainingSec > 0 && (
+                    <span className="font-mono text-[10px] tabular-nums px-1 rounded bg-black/25">
+                      {String(Math.floor(snap.camRemainingSec / 60)).padStart(2, '0')}:
+                      {String(snap.camRemainingSec % 60).padStart(2, '0')}
+                    </span>
+                  )}
                 </button>
                 <button
                   onClick={() => rtcCallManager.startCall(selectedRoomId, 'audio')}

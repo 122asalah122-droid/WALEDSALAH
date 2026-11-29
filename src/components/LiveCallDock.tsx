@@ -249,9 +249,14 @@ export const LiveCallDock: React.FC<LiveCallDockProps> = ({ lang }) => {
           </span>
           <button
             onClick={() => rtcCallManager.toggleMic()}
-            className={`p-1.5 rounded-lg border ${snap.micOn ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300' : 'bg-rose-500/15 border-rose-500/50 text-rose-300'}`}
+            className={`px-1.5 py-1 rounded-lg border flex items-center gap-1 ${snap.micOn ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300' : 'bg-rose-500/15 border-rose-500/50 text-rose-300'}`}
           >
             {snap.micOn ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+            {snap.micRemainingSec > 0 && (
+              <span className="font-mono text-[10px] font-bold tabular-nums">
+                {formatDuration(snap.micRemainingSec)}
+              </span>
+            )}
           </button>
           <button
             onClick={() => setVideoExpanded(true)}
@@ -363,14 +368,19 @@ export const LiveCallDock: React.FC<LiveCallDockProps> = ({ lang }) => {
             <div className="flex items-center gap-1 shrink-0">
               <button
                 onClick={() => rtcCallManager.toggleMic()}
-                className={`p-1.5 rounded-lg border ${snap.micOn ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300' : 'bg-rose-500/15 border-rose-500/50 text-rose-300'}`}
+                className={`px-1.5 py-1 rounded-lg border flex items-center gap-1 ${snap.micOn ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300' : 'bg-rose-500/15 border-rose-500/50 text-rose-300'}`}
                 title={lang === 'ar' ? 'فتح/قفل الميكروفون' : 'Toggle Mic'}
               >
                 {snap.micOn ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+                {snap.micRemainingSec > 0 && (
+                  <span className="font-mono text-[10px] font-bold tabular-nums">
+                    {formatDuration(snap.micRemainingSec)}
+                  </span>
+                )}
               </button>
               <button
                 onClick={() => rtcCallManager.toggleCamera()}
-                className={`p-1.5 rounded-lg border ${
+                className={`px-1.5 py-1 rounded-lg border flex items-center gap-1 ${
                   snap.camOn
                     ? 'bg-blue-500/20 border-blue-400 text-blue-300'
                     : 'bg-slate-900 border-slate-700 text-slate-300'
@@ -378,6 +388,11 @@ export const LiveCallDock: React.FC<LiveCallDockProps> = ({ lang }) => {
                 title={lang === 'ar' ? 'تشغيل/إيقاف الكاميرا' : 'Toggle Camera'}
               >
                 {snap.camOn ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
+                {snap.camRemainingSec > 0 && (
+                  <span className="font-mono text-[10px] font-bold tabular-nums">
+                    {formatDuration(snap.camRemainingSec)}
+                  </span>
+                )}
               </button>
               {snap.camOn && (
                 <button
