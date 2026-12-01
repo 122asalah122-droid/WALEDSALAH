@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.walid.winmillion",
+        "sha256_cert_fingerprints": ["C4:E6:C2:95:FC:7E:96:2B:93:6B:45:83:19:67:FA:3E:19:5F:B2:C3:60:62:30:B9:25:67:0D:B5:1A:6B:62:FA"]
+      }
+    }]
