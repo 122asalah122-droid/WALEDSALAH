@@ -14,8 +14,10 @@ import {
   Maximize2,
   Ban,
   Flag,
+  Lock,
 } from 'lucide-react';
 import { rtcCallManager, RtcSnapshot, RemotePeerStream } from '../services/rtcCallManager';
+import { vipBillingService } from '../services/vipBillingService';
 import { Language } from '../types/game';
 import { sounds } from '../utils/soundEffects';
 import { ReportPlayerModal, ReportTarget } from './ReportPlayerModal';
@@ -175,6 +177,7 @@ const RemoteMediaTile: React.FC<{
 // Active Private Call Floating Stage & Incoming Call Card (NO bottom dock bar)
 export const LiveCallDock: React.FC<LiveCallDockProps> = ({ lang }) => {
   const [snap, setSnap] = useState<RtcSnapshot>(() => rtcCallManager.getSnapshot());
+  const [isVip, setIsVip] = useState<boolean>(() => vipBillingService.isVip());
   const [videoExpanded, setVideoExpanded] = useState<boolean>(true);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -187,6 +190,10 @@ export const LiveCallDock: React.FC<LiveCallDockProps> = ({ lang }) => {
         sounds.stopTensionAmbience();
       }
     });
+  }, []);
+
+  useEffect(() => {
+    return vipBillingService.subscribe((v) => setIsVip(v.isVip));
   }, []);
 
   useEffect(() => {
@@ -249,13 +256,23 @@ export const LiveCallDock: React.FC<LiveCallDockProps> = ({ lang }) => {
           </span>
           <button
             onClick={() => rtcCallManager.toggleMic()}
-            className={`px-1.5 py-1 rounded-lg border flex items-center gap-1 ${snap.micOn ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300' : 'bg-rose-500/15 border-rose-500/50 text-rose-300'}`}
+            className={`px-1.5 py-1 rounded-lg border flex items-center gap-1 ${
+              !isVip
+                ? 'bg-amber-500/15 border-amber-500/60 text-amber-300'
+                : snap.micOn
+                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                : 'bg-rose-500/15 border-rose-500/50 text-rose-300'
+            }`}
           >
-            {snap.micOn ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
-            {snap.micRemainingSec > 0 && (
-              <span className="font-mono text-[10px] font-bold tabular-nums">
-                {formatDuration(snap.micRemainingSec)}
-              </span>
+            {!isVip ? (
+              <>
+                <MicOff className="w-3.5 h-3.5" />
+                <Lock className="w-3 h-3 text-amber-400" />
+              </>
+            ) : snap.micOn ? (
+              <Mic className="w-3.5 h-3.5" />
+            ) : (
+              <MicOff className="w-3.5 h-3.5" />
             )}
           </button>
           <button
@@ -368,30 +385,62 @@ export const LiveCallDock: React.FC<LiveCallDockProps> = ({ lang }) => {
             <div className="flex items-center gap-1 shrink-0">
               <button
                 onClick={() => rtcCallManager.toggleMic()}
-                className={`px-1.5 py-1 rounded-lg border flex items-center gap-1 ${snap.micOn ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300' : 'bg-rose-500/15 border-rose-500/50 text-rose-300'}`}
-                title={lang === 'ar' ? 'فتح/قفل الميكروفون' : 'Toggle Mic'}
+                className={`px-1.5 py-1 rounded-lg border flex items-center gap-1 ${
+                  !isVip
+                    ? 'bg-amber-500/15 border-amber-500/60 text-amber-300'
+                    : snap.micOn
+                    ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
+                    : 'bg-rose-500/15 border-rose-500/50 text-rose-300'
+                }`}
+                title={
+                  !isVip
+                    ? lang === 'ar'
+                      ? 'اشترك في VIP لفتح الميكروفون'
+                      : 'Subscribe to VIP to unlock Mic'
+                    : lang === 'ar'
+                    ? 'فتح/قفل الميكروفون'
+                    : 'Toggle Mic'
+                }
               >
-                {snap.micOn ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
-                {snap.micRemainingSec > 0 && (
-                  <span className="font-mono text-[10px] font-bold tabular-nums">
-                    {formatDuration(snap.micRemainingSec)}
-                  </span>
+                {!isVip ? (
+                  <>
+                    <MicOff className="w-3.5 h-3.5" />
+                    <Lock className="w-3 h-3 text-amber-400" />
+                  </>
+                ) : snap.micOn ? (
+                  <Mic className="w-3.5 h-3.5" />
+                ) : (
+                  <MicOff className="w-3.5 h-3.5" />
                 )}
               </button>
               <button
                 onClick={() => rtcCallManager.toggleCamera()}
                 className={`px-1.5 py-1 rounded-lg border flex items-center gap-1 ${
-                  snap.camOn
+                  !isVip
+                    ? 'bg-amber-500/15 border-amber-500/60 text-amber-300'
+                    : snap.camOn
                     ? 'bg-blue-500/20 border-blue-400 text-blue-300'
                     : 'bg-slate-900 border-slate-700 text-slate-300'
                 }`}
-                title={lang === 'ar' ? 'تشغيل/إيقاف الكاميرا' : 'Toggle Camera'}
+                title={
+                  !isVip
+                    ? lang === 'ar'
+                      ? 'اشترك في VIP لفتح الكاميرا'
+                      : 'Subscribe to VIP to unlock Camera'
+                    : lang === 'ar'
+                    ? 'تشغيل/إيقاف الكاميرا'
+                    : 'Toggle Camera'
+                }
               >
-                {snap.camOn ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
-                {snap.camRemainingSec > 0 && (
-                  <span className="font-mono text-[10px] font-bold tabular-nums">
-                    {formatDuration(snap.camRemainingSec)}
-                  </span>
+                {!isVip ? (
+                  <>
+                    <VideoOff className="w-3.5 h-3.5" />
+                    <Lock className="w-3 h-3 text-amber-400" />
+                  </>
+                ) : snap.camOn ? (
+                  <Video className="w-3.5 h-3.5" />
+                ) : (
+                  <VideoOff className="w-3.5 h-3.5" />
                 )}
               </button>
               {snap.camOn && (

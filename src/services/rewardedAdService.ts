@@ -1,3 +1,5 @@
+import { vipBillingService } from './vipBillingService';
+
 export type MediaUnlockKind = 'mic' | 'camera' | 'continue_1v1';
 
 export interface MediaToastState {
@@ -124,6 +126,9 @@ class RewardedAdService {
    * 4. If ad completed -> returns true
    */
   public requestUnlock(kind: MediaUnlockKind): Promise<boolean> {
+    if (vipBillingService.isVip()) {
+      return Promise.resolve(true);
+    }
     if (this.activeUnlockPromise) {
       return this.activeUnlockPromise;
     }
@@ -161,6 +166,9 @@ class RewardedAdService {
    * "يجب إكمال الإعلان للتكملة مجاناً" and returns false so the player stays in the modal.
    */
   public requestContinue1v1Ad(): Promise<boolean> {
+    if (vipBillingService.isVip()) {
+      return Promise.resolve(true);
+    }
     if (this.activeUnlockPromise) {
       return this.activeUnlockPromise;
     }

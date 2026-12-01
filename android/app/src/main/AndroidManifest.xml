@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Network & Live Multiplayer / Firebase RTDB -->
+    <!-- Network & Live Multiplayer -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- Google Play Billing Subscriptions -->
+    <uses-permission android:name="com.android.vending.BILLING" />
 
     <!-- Live Voice & Video Calls (WebRTC + TURN) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />

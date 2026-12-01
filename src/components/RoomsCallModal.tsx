@@ -33,6 +33,7 @@ import {
   sendRoomMessage,
   deleteRoomMessage,
 } from '../services/firebaseRoomService';
+import { vipBillingService } from '../services/vipBillingService';
 
 interface RoomsCallModalProps {
   isOpen: boolean;
@@ -60,6 +61,7 @@ export const RoomsCallModal: React.FC<RoomsCallModalProps> = ({
   const [showBlockedList, setShowBlockedList] = useState<boolean>(false);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
   const [snap, setSnap] = useState<RtcSnapshot>(() => rtcCallManager.getSnapshot());
+  const [isVip, setIsVip] = useState<boolean>(() => vipBillingService.isVip());
   const chatBottomRef = useRef<HTMLDivElement | null>(null);
   const chatListRef = useRef<HTMLDivElement | null>(null);
 
@@ -72,6 +74,10 @@ export const RoomsCallModal: React.FC<RoomsCallModalProps> = ({
 
   useEffect(() => {
     return rtcCallManager.subscribe(setSnap);
+  }, []);
+
+  useEffect(() => {
+    return vipBillingService.subscribe((v) => setIsVip(v.isVip));
   }, []);
 
   useEffect(() => {
@@ -358,27 +364,27 @@ export const RoomsCallModal: React.FC<RoomsCallModalProps> = ({
             <button
               onClick={() => rtcCallManager.toggleMic()}
               className={`px-3 py-2 rounded-xl border text-xs font-black flex items-center gap-1.5 transition ${
-                snap.micOn
+                !isVip
+                  ? 'bg-amber-500/15 border-amber-500/60 text-amber-300 hover:bg-amber-500/25'
+                  : snap.micOn
                   ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-300'
                   : 'bg-rose-500/15 border-rose-500/60 text-rose-300'
               }`}
             >
-              {snap.micOn ? (
+              {!isVip ? (
+                <Lock className="w-3.5 h-3.5 text-amber-300" />
+              ) : snap.micOn ? (
                 <Mic className="w-4 h-4" />
               ) : (
                 <MicOff className="w-4 h-4" />
               )}
               <span>
-                {snap.micOn
+                {!isVip
+                  ? (lang === 'ar' ? 'المايك (VIP)' : 'Mic (VIP)')
+                  : snap.micOn
                   ? (lang === 'ar' ? 'المايك مفتوح' : 'Mic Open')
                   : (lang === 'ar' ? 'المايك مقفول' : 'Mic Closed')}
               </span>
-              {snap.micRemainingSec > 0 && (
-                <span className="font-mono text-[10px] tabular-nums px-1.5 py-0.5 rounded-md bg-black/30">
-                  {String(Math.floor(snap.micRemainingSec / 60)).padStart(2, '0')}:
-                  {String(snap.micRemainingSec % 60).padStart(2, '0')}
-                </span>
-              )}
             </button>
 
             <span className="text-[11px] text-slate-300 flex items-center gap-1 font-bold">
@@ -404,23 +410,27 @@ export const RoomsCallModal: React.FC<RoomsCallModalProps> = ({
               <>
                 <button
                   onClick={() => rtcCallManager.startCall(selectedRoomId, 'video')}
-                  className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs flex items-center gap-1.5 shadow"
+                  className={`px-3 py-2 rounded-xl font-black text-xs flex items-center gap-1.5 shadow ${
+                    isVip
+                      ? 'bg-blue-600 hover:bg-blue-500 text-white'
+                      : 'bg-slate-800 hover:bg-slate-700 border border-amber-500/60 text-amber-300'
+                  }`}
                 >
                   <Video className="w-4 h-4" />
                   <span>{lang === 'ar' ? 'مكالمة فيديو' : 'Video Call'}</span>
-                  {snap.camRemainingSec > 0 && (
-                    <span className="font-mono text-[10px] tabular-nums px-1 rounded bg-black/25">
-                      {String(Math.floor(snap.camRemainingSec / 60)).padStart(2, '0')}:
-                      {String(snap.camRemainingSec % 60).padStart(2, '0')}
-                    </span>
-                  )}
+                  {!isVip && <Lock className="w-3.5 h-3.5 text-amber-400" />}
                 </button>
                 <button
                   onClick={() => rtcCallManager.startCall(selectedRoomId, 'audio')}
-                  className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow"
+                  className={`px-3 py-2 rounded-xl font-black text-xs flex items-center gap-1.5 shadow ${
+                    isVip
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                      : 'bg-slate-800 hover:bg-slate-700 border border-amber-500/60 text-amber-300'
+                  }`}
                 >
                   <Phone className="w-4 h-4" />
                   <span>{lang === 'ar' ? 'اتصال عادي' : 'Voice Call'}</span>
+                  {!isVip && <Lock className="w-3.5 h-3.5 text-amber-400" />}
                 </button>
               </>
             )}

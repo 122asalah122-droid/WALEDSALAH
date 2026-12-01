@@ -9,7 +9,7 @@ import {
   serverTimestamp,
 } from 'firebase/database';
 import { rtdb, sanitizeFirebaseKey } from './firebaseClient';
-import { rewardedAdService } from './rewardedAdService';
+import { vipBillingService } from './vipBillingService';
 import { ChatMessage } from '../types/game';
 
 export const MIC_REWARD_DURATION_SEC = 600; // 10 minutes
@@ -354,6 +354,25 @@ class RtcCallManager {
     this.loadBlockedPeers();
     this.initServerTimeSync();
     this.initNetworkChangeListeners();
+    vipBillingService.subscribe((vipSnap) => {
+      if (!vipSnap.isVip) {
+        if (this.micOn) {
+          this.userDisabledMic = true;
+          this.stopMicrophoneTracks();
+        }
+        if (this.camOn) {
+          this.stopCamera();
+          this.callMode = 'audio';
+          this.syncTracksToAllPcs();
+        }
+        this.stopMediaQuotaTickerIfIdle();
+      } else {
+        this.micRemainingSec = 0;
+        this.camRemainingSec = 0;
+        this.stopMediaQuotaTickerIfIdle();
+      }
+      this.emit();
+    });
   }
 
   private serverNow(): number {
@@ -573,14 +592,12 @@ class RtcCallManager {
   // Audio & Video Media Acquisition (Android WebView Friendly)
   // =========================================================================
   public async ensureAutoMicActive(): Promise<boolean> {
-    if (this.userDisabledMic || this.micRemainingSec <= 0) {
+    if (!vipBillingService.isVip() || this.userDisabledMic) {
       this.micOn = false;
       this.emit();
       return false;
     }
-    const ok = await this.acquireMicrophone(true);
-    if (ok) this.ensureMediaQuotaTicker();
-    return ok;
+    return this.acquireMicrophone(true);
   }
 
   private getVoiceAudioConstraints(): MediaTrackConstraints {
@@ -713,16 +730,15 @@ class RtcCallManager {
 
     this.unlockAudioContextInGesture();
 
-    if (this.micRemainingSec > 0 && !this.userDisabledMic) {
+    if (vipBillingService.isVip() && !this.userDisabledMic) {
       const ok = await this.acquireMicrophone(true);
       if (ok) {
-        this.ensureMediaQuotaTicker();
         return { granted: true };
       }
       return { granted: false, error: this.micPermissionError || undefined };
     }
 
-    // Request/verify microphone permission only, then stop probe track until unlocked via Rewarded Ad
+    // Request/verify microphone permission only; keep mic locked until VIP subscription is active
     let stream: MediaStream | null = null;
     try {
       stream = await getUserMediaSafe({
@@ -998,11 +1014,21 @@ class RtcCallManager {
   }
 
   public async toggleMic(): Promise<boolean> {
-    // Manual OFF: pause countdown cleanly (preserving remaining time) & stop hardware track
+    // Non-VIP users: Mic is locked and opens the Google Play VIP Subscription modal
+    if (!vipBillingService.isVip()) {
+      this.userDisabledMic = true;
+      if (this.micOn) {
+        this.stopMicrophoneTracks();
+      }
+      this.emit();
+      vipBillingService.openPaywall('mic');
+      return false;
+    }
+
+    // Manual OFF
     if (this.micOn) {
       this.userDisabledMic = true;
       this.stopMicrophoneTracks();
-      this.stopMediaQuotaTickerIfIdle();
       if (this.inCall || this.matchMicRoomId) {
         await this.publishMediaState();
       }
@@ -1010,24 +1036,11 @@ class RtcCallManager {
       return false;
     }
 
-    // Turning ON: if no time balance remains, show 2s toast -> Rewarded Ad -> grant 10 minutes (600s)
-    if (this.micRemainingSec <= 0) {
-      const unlocked = await rewardedAdService.requestUnlock('mic');
-      if (!unlocked) {
-        this.micOn = false;
-        this.userDisabledMic = true;
-        this.emit();
-        return false;
-      }
-      this.micRemainingSec = MIC_REWARD_DURATION_SEC;
-    }
-
-    // Resume directly from remaining balance (or freshly unlocked 600s)
+    // VIP subscriber: open microphone immediately with unlimited duration
     this.userDisabledMic = false;
     this.unlockAudioContextInGesture();
     const ok = await this.acquireMicrophone(true);
     if (ok) {
-      this.ensureMediaQuotaTicker();
       if (this.inCall || this.matchMicRoomId) {
         this.syncTracksToAllPcs();
         await this.publishMediaState();
@@ -1731,8 +1744,8 @@ class RtcCallManager {
     this.makingOffer.set(remotePeer.peerId, true);
     try {
       if (
+        vipBillingService.isVip() &&
         !this.userDisabledMic &&
-        this.micRemainingSec > 0 &&
         (!this.micStream || !this.micStream.getAudioTracks().some((t) => t.readyState === 'live'))
       ) {
         await this.acquireMicrophone(true).catch(() => false);
@@ -1882,7 +1895,7 @@ class RtcCallManager {
       }
     } catch {}
 
-    if (!this.userDisabledMic && this.micRemainingSec > 0) {
+    if (vipBillingService.isVip() && !this.userDisabledMic) {
       const hasLiveMic =
         Boolean(this.micStream) &&
         this.micStream!.getAudioTracks().some((t) => t.readyState === 'live');
@@ -1890,7 +1903,6 @@ class RtcCallManager {
         this.acquireMicrophone(true)
           .then((ok) => {
             if (ok) {
-              this.ensureMediaQuotaTicker();
               this.syncTracksToAllPcs();
             }
           })
@@ -1929,26 +1941,13 @@ class RtcCallManager {
     const cleanRoom = (roomId || '').trim().toUpperCase();
     if (!cleanRoom) return false;
 
-    // Gate media opening behind 2s floating toast + Rewarded Ad when balance is 0
-    if (mode === 'video') {
-      if (this.camRemainingSec <= 0) {
-        const unlocked = await rewardedAdService.requestUnlock('camera');
-        if (!unlocked) return false;
-        this.camRemainingSec = CAM_REWARD_DURATION_SEC;
-        if (this.micRemainingSec <= 0) {
-          this.micRemainingSec = CAM_REWARD_DURATION_SEC;
-        }
-      }
-      this.userDisabledMic = false;
-    } else {
-      if (this.micRemainingSec <= 0) {
-        const unlocked = await rewardedAdService.requestUnlock('mic');
-        if (!unlocked) return false;
-        this.micRemainingSec = MIC_REWARD_DURATION_SEC;
-      }
-      this.userDisabledMic = false;
+    // Non-VIP users: voice & camera calls are locked and open the Google Play VIP subscription screen
+    if (!vipBillingService.isVip()) {
+      vipBillingService.openPaywall(mode === 'video' ? 'camera' : 'mic');
+      return false;
     }
 
+    this.userDisabledMic = false;
     this.unlockAudioContextInGesture();
     this.closeAllPcs();
     this.peerFailCountMap.clear();
@@ -1973,7 +1972,6 @@ class RtcCallManager {
       await this.acquireMicrophone(true);
     }
 
-    this.ensureMediaQuotaTicker();
     this.connectFirebaseSignaling(cleanRoom);
     this.startCallTimer();
     await this.registerRoomPresence(cleanRoom, true);
@@ -2015,11 +2013,13 @@ class RtcCallManager {
   }
 
   public async toggleCamera(): Promise<void> {
+    if (!vipBillingService.isVip()) {
+      vipBillingService.openPaywall('camera');
+      return;
+    }
     if (!this.inCall) return;
     if (this.camOn) {
-      // Manual OFF: pause countdown (preserving remaining seconds) & stop video track
       this.stopCamera();
-      this.stopMediaQuotaTickerIfIdle();
       this.callMode = 'audio';
       this.syncTracksToAllPcs();
       await this.publishMediaState();
@@ -2027,16 +2027,8 @@ class RtcCallManager {
       return;
     }
 
-    // Turning ON: if no time remains, show 2s toast -> Rewarded Ad -> grant 3 minutes (180s)
-    if (this.camRemainingSec <= 0) {
-      const unlocked = await rewardedAdService.requestUnlock('camera');
-      if (!unlocked) return;
-      this.camRemainingSec = CAM_REWARD_DURATION_SEC;
-    }
-
     const ok = await this.acquireCamera(this.facingMode);
     if (ok) {
-      this.ensureMediaQuotaTicker();
       this.callMode = 'video';
       const addedNew = this.syncTracksToAllPcs();
       if (addedNew) {
@@ -2073,7 +2065,7 @@ class RtcCallManager {
   }
 
   public async switchCamera(): Promise<void> {
-    if (!this.camOn || this.camRemainingSec <= 0) return;
+    if (!vipBillingService.isVip() || !this.camOn) return;
     const nextFacing = this.facingMode === 'user' ? 'environment' : 'user';
     await this.acquireCamera(nextFacing);
     await this.publishMediaState();
@@ -2188,8 +2180,8 @@ class RtcCallManager {
 
       try {
         if (
+          vipBillingService.isVip() &&
           !this.userDisabledMic &&
-          this.micRemainingSec > 0 &&
           (!this.micStream || !this.micStream.getAudioTracks().some((t) => t.readyState === 'live'))
         ) {
           await this.acquireMicrophone(true).catch(() => false);

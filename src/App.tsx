@@ -65,8 +65,10 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { MicPermissionsModal } from './components/MicPermissionsModal';
 import { RewardedMediaOverlay } from './components/RewardedMediaOverlay';
+import { VipSubscriptionModal } from './components/VipSubscriptionModal';
 import { speechService } from './utils/speechService';
 import { rewardsService, NewlyUnlockedReward } from './services/rewardsService';
+import { vipBillingService } from './services/vipBillingService';
 import {
   generatePrivateRoomCode,
   normalizePrivateRoomCode,
@@ -181,6 +183,7 @@ export default function App() {
   const [rewardToast, setRewardToast] = useState<{ title: string; points: number; icon: string } | null>(null);
   const [isOfflineModalOpen, setIsOfflineModalOpen] = useState<boolean>(false);
   const [isCheckingOnline, setIsCheckingOnline] = useState<boolean>(false);
+  const [isVip, setIsVip] = useState<boolean>(() => vipBillingService.isVip());
 
   // Sound settings
   const [isMuted, setIsMuted] = useState(sounds.getMuted());
@@ -245,6 +248,17 @@ export default function App() {
       setBadgesCount(rewardsService.getUnlockedCount());
       setHasDailyGift(rewardsService.canClaimDailyGift());
     });
+  }, []);
+
+  // Automatically verify Google Play VIP subscriptions on app startup to immediately hide ads & unlock Mic/Camera
+  useEffect(() => {
+    const unsubVip = vipBillingService.subscribe((snap) => {
+      setIsVip(snap.isVip);
+    });
+    void vipBillingService.verifySubscriptionsOnStartup();
+    return () => {
+      unsubVip();
+    };
   }, []);
 
   const triggerRewardsToast = (awards: NewlyUnlockedReward[]) => {
@@ -870,6 +884,11 @@ export default function App() {
         }}
         badgesCount={badgesCount}
         hasDailyGift={hasDailyGift}
+        isVip={isVip}
+        onOpenVip={() => {
+          sounds.playSelectAnswer();
+          vipBillingService.openPaywall('general');
+        }}
       />
 
       {/* Celebratory Badge / Encouragement Gift Toast */}
@@ -1740,6 +1759,9 @@ export default function App() {
 
       {/* Instant Pre-Ad Floating Toast & Rewarded Ad Overlay for Mic/Camera */}
       <RewardedMediaOverlay />
+
+      {/* Google Play Billing VIP Subscription Modal */}
+      <VipSubscriptionModal lang={lang} />
     </div>
   );
 }

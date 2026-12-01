@@ -1,13 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { X, Volume2, Video, Sparkles } from 'lucide-react';
 import { rewardedAdService, RewardedOverlaySnapshot } from '../services/rewardedAdService';
+import { vipBillingService } from '../services/vipBillingService';
 
 export const RewardedMediaOverlay: React.FC = () => {
   const [snap, setSnap] = useState<RewardedOverlaySnapshot>(() => rewardedAdService.getSnapshot());
+  const [isVip, setIsVip] = useState<boolean>(() => vipBillingService.isVip());
 
   useEffect(() => {
-    return rewardedAdService.subscribe(setSnap);
+    const unsubAd = rewardedAdService.subscribe(setSnap);
+    const unsubVip = vipBillingService.subscribe((vipSnap) => {
+      setIsVip(vipSnap.isVip);
+    });
+    return () => {
+      unsubAd();
+      unsubVip();
+    };
   }, []);
+
+  if (isVip) return null;
 
   const progressPct =
     snap.fallbackAd && snap.fallbackAd.totalSec > 0

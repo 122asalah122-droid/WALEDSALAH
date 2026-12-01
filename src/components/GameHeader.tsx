@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, VolumeX, Globe, Settings, Users, Sparkles, Trophy, Coins, ArrowLeft, ArrowRight, Award } from 'lucide-react';
+import { Volume2, VolumeX, Globe, Settings, Users, Sparkles, Trophy, Coins, ArrowLeft, ArrowRight, Award, Crown } from 'lucide-react';
 import { Language, GameMode, UserProfile } from '../types/game';
 import { sounds } from '../utils/soundEffects';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -23,6 +23,8 @@ interface GameHeaderProps {
   onOpenBadges?: () => void;
   badgesCount?: number;
   hasDailyGift?: boolean;
+  isVip?: boolean;
+  onOpenVip?: () => void;
 }
 
 export const GameHeader: React.FC<GameHeaderProps> = ({
@@ -44,6 +46,8 @@ export const GameHeader: React.FC<GameHeaderProps> = ({
   onOpenBadges,
   badgesCount = 0,
   hasDailyGift = false,
+  isVip = false,
+  onOpenVip,
 }) => {
   return (
     <header className="sticky top-0 z-40 w-full max-w-full overflow-x-hidden bg-slate-950/95 border-b border-slate-800/90">
@@ -154,6 +158,31 @@ export const GameHeader: React.FC<GameHeaderProps> = ({
             <Coins className="w-3.5 h-3.5 text-amber-400" />
             <span>{userPoints.toLocaleString()}</span>
           </div>
+
+          {/* VIP Subscription Button / Active Badge */}
+          {onOpenVip && (
+            <button
+              type="button"
+              onClick={onOpenVip}
+              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl text-xs font-black transition-colors shadow-sm active:scale-95 border shrink-0 ${
+                isVip
+                  ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-300'
+                  : 'bg-gradient-to-r from-amber-500 to-amber-400 text-slate-950 border-amber-300 hover:from-amber-400 hover:to-amber-300'
+              }`}
+              title={
+                isVip
+                  ? lang === 'ar'
+                    ? 'اشتراك VIP نشط (بدون إعلانات + مايك وكاميرا)'
+                    : 'VIP Active (Ad-Free + Mic & Camera)'
+                  : lang === 'ar'
+                  ? 'اشترك في VIP عبر Google Play'
+                  : 'Subscribe to VIP via Google Play'
+              }
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span className="font-mono">{isVip ? 'VIP ✓' : 'VIP'}</span>
+            </button>
+          )}
 
           {/* 72h Tournament Button */}
           {onOpenTournament && (

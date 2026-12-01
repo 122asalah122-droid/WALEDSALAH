@@ -45,6 +45,7 @@ import { speechService } from '../utils/speechService';
 import { questionTracker } from '../utils/questionTracker';
 import { rtcCallManager, RemotePeerStream } from '../services/rtcCallManager';
 import { rewardedAdService } from '../services/rewardedAdService';
+import { vipBillingService } from '../services/vipBillingService';
 import { rewardsService, NewlyUnlockedReward } from '../services/rewardsService';
 import { AudiencePollModal } from './AudiencePollModal';
 import { PhoneFriendModal } from './PhoneFriendModal';
@@ -257,6 +258,11 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
     if (userProfile?.name) setPlayerName(userProfile.name);
     if (userProfile?.avatar) setPlayerAvatar(userProfile.avatar);
   }, [userProfile]);
+
+  const [isVip, setIsVip] = useState<boolean>(() => vipBillingService.isVip());
+  useEffect(() => {
+    return vipBillingService.subscribe((snap) => setIsVip(snap.isVip));
+  }, []);
 
   const handleUpdateNickname = (newName: string) => {
     setPlayerName(newName);
@@ -2393,29 +2399,44 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
               <button
                 onClick={() => rtcCallManager.toggleMic()}
                 className={`flex-1 py-2 px-2 rounded-xl border flex flex-col items-center gap-1 transition active:scale-95 ${
-                  micOn
+                  !isVip
+                    ? 'bg-amber-500/10 border-amber-500/50 text-amber-300 hover:bg-amber-500/20'
+                    : micOn
                     ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-300 hover:bg-emerald-500/25'
                     : 'bg-rose-500/15 border-rose-500/60 text-rose-300 hover:bg-rose-500/25'
                 }`}
                 title={
-                  lang === 'ar'
+                  !isVip
+                    ? lang === 'ar'
+                      ? 'اشترك في VIP لفتح الميكروفون'
+                      : 'Subscribe to VIP to unlock Microphone'
+                    : lang === 'ar'
                     ? 'فتح أو قفل الميكروفون'
                     : 'Open or Close Microphone'
                 }
               >
                 <div className="flex items-center gap-1">
-                  {micOn ? (
+                  {!isVip ? (
+                    <>
+                      <MicOff className="w-4 h-4 text-amber-400" />
+                      <Lock className="w-3 h-3 text-amber-300" />
+                    </>
+                  ) : micOn ? (
                     <Mic className="w-4 h-4 text-emerald-400" />
                   ) : (
                     <MicOff className="w-4 h-4 text-rose-400" />
                   )}
-                  {micOn && micLevel > 10 && (
+                  {isVip && micOn && micLevel > 10 && (
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                   )}
                 </div>
                 <span className="text-[10px] font-black flex items-center gap-1">
                   <span>
-                    {micOn
+                    {!isVip
+                      ? lang === 'ar'
+                        ? 'المايك 🔒'
+                        : 'Mic 🔒'
+                      : micOn
                       ? lang === 'ar'
                         ? 'المايك مفتوح'
                         : 'Mic ON'
@@ -2423,12 +2444,6 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
                       ? 'المايك مقفول'
                       : 'Mic OFF'}
                   </span>
-                  {micRemainingSec > 0 && (
-                    <span className="font-mono text-[9px] tabular-nums opacity-90">
-                      {String(Math.floor(micRemainingSec / 60)).padStart(2, '0')}:
-                      {String(micRemainingSec % 60).padStart(2, '0')}
-                    </span>
-                  )}
                 </span>
               </button>
             </div>
@@ -3056,7 +3071,11 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
 
             <p className="text-xs text-slate-300 leading-relaxed">
               {matchType === '1v1_friend'
-                ? lang === 'ar'
+                ? isVip
+                  ? lang === 'ar'
+                    ? `رصيدك الحالي: ${userPoints} نقطة — بصفتك مشترك VIP يمكنك التكملة مجاناً بدون إعلانات أو خصم 50 نقطة.`
+                    : `Current balance: ${userPoints} pts — As a VIP member, continue ad-free with no deduction or spend 50 points.`
+                  : lang === 'ar'
                   ? `رصيدك الحالي: ${userPoints} نقطة — يمكنك خصم 50 نقطة للمواصلة ومحاولة الإجابة على نفس السؤال، أو مشاهدة إعلان قصير للتكملة بدون خصم نقاط.`
                   : `Current balance: ${userPoints} pts — Spend 50 points to continue on this question, or watch a short ad to continue without deducting points.`
                 : lang === 'ar'
@@ -3074,7 +3093,11 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
                 }`}
               >
                 {matchType === '1v1_friend'
-                  ? lang === 'ar'
+                  ? isVip
+                    ? lang === 'ar'
+                      ? 'تكملة مجانية (VIP 👑)'
+                      : 'Free Continue (VIP 👑)'
+                    : lang === 'ar'
                     ? 'شاهد إعلان للتكملة 🎬'
                     : 'Watch Ad to Continue 🎬'
                   : lang === 'ar'

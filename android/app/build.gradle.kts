@@ -36,9 +36,12 @@ android {
 }
 
 dependencies {
-    // AndroidX Core & WebView support for Cloudflare Pages / WebRTC frontend
+    // AndroidX Core & WebView support
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // Google Play Billing Library v7 for VIP Subscriptions (vip_1m / p2_3m / vip_1y)
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
 }
