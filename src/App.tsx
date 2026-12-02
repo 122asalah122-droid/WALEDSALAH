@@ -497,24 +497,18 @@ export default function App() {
     return () => clearInterval(timer);
   }, [isTimerActive, gameStatus, currentLevel, rtcInCall]);
 
-  // Time expired handler: continuation strictly requires 50 points; otherwise player loses immediately
+  // Time expired handler: open RevivalModal (Rewarded Ad link / VIP free continue / 50 pts)
   const handleTimeExpired = () => {
     speechService.stop();
     setIsTimerActive(false);
     sounds.stopTensionAmbience();
     sounds.playWrong();
     setWrongAnswersCount((prev) => prev + 1);
-
-    if (userPoints < 50) {
-      setLossReason(
-        lang === 'ar'
-          ? 'انتهى الوقت وليس لديك 50 نقطة لإجابة السؤال ومواصلة اللعب!'
-          : 'Time expired and you have less than 50 points to continue!'
-      );
-      setGameStatus('gameover');
-      return;
-    }
-
+    setLossReason(
+      lang === 'ar'
+        ? 'انتهى الوقت المحدد للإجابة على السؤال!'
+        : 'Time expired for this question!'
+    );
     setIsRevivalModalOpen(true);
   };
 
@@ -586,16 +580,12 @@ export default function App() {
       sounds.playWrong();
 
       setTimeout(() => {
-        if (userPoints < 50) {
-          setLossReason(
-            lang === 'ar'
-              ? 'إجابة غير صحيحة! خسرت المحاولة لعدم توفر 50 نقطة لإجابة السؤال ومواصلة اللعب.'
-              : 'Wrong answer! You lost because you do not have 50 points to continue.'
-          );
-          setGameStatus('gameover');
-        } else {
-          setIsRevivalModalOpen(true);
-        }
+        setLossReason(
+          lang === 'ar'
+            ? 'إجابة غير صحيحة! يمكنك إكمال اللعب أو إنهاء الجولة.'
+            : 'Wrong answer! You can continue playing or end the round.'
+        );
+        setIsRevivalModalOpen(true);
       }, 950);
     }
   };
@@ -619,6 +609,34 @@ export default function App() {
       return;
     }
     handleNextQuestion();
+  };
+
+  // Option 2 in RevivalModal: Rewarded Ad Link (_blank for non-VIP) or Direct Free Continue (VIP)
+  const handleReviveWithAd = () => {
+    setIsRevivalModalOpen(false);
+    sounds.playCorrect();
+    setAutoReviveMessage(
+      isVip
+        ? lang === 'ar'
+          ? '👑 تم إكمال اللعب مجاناً بدون إعلانات (اشتراك VIP)!'
+          : '👑 Continued for free with zero ads (VIP)!'
+        : lang === 'ar'
+        ? '🎬 تم تفعيل مكافأة الإعلان — واصل التحدي للسؤال التالي!'
+        : '🎬 Rewarded ad opened — continuing to the next question!'
+    );
+    setTimeout(() => setAutoReviveMessage(null), 3500);
+
+    if (currentLevel >= MAX_LADDER_STEP) {
+      setGameStatus('victory');
+      sounds.playJackpotWin();
+      return;
+    }
+    handleNextQuestion();
+  };
+
+  const handleEndGameFromRevival = () => {
+    setIsRevivalModalOpen(false);
+    setGameStatus('gameover');
   };
 
   // Advance to Next Question with Guaranteed Zero Repetition & Category Filter
@@ -1612,14 +1630,17 @@ export default function App() {
         onSaveProfile={(p) => setUserProfile(p)}
       />
 
-      {/* 50-Points Continuation Modal */}
+      {/* Continuation Modal (Rewarded Ad Link / VIP Free Continue / 50 Points) */}
       <RevivalModal
         isOpen={isRevivalModalOpen}
         lang={lang}
         currentPoints={userPoints}
         revivalCost={50}
         currentLevel={currentLevel}
+        isVip={isVip}
         onRevive={handleReviveWithPoints}
+        onReviveWithAd={handleReviveWithAd}
+        onEndGame={handleEndGameFromRevival}
         onReturnToMainMenu={handleBackToMainMenu}
       />
 

@@ -1,6 +1,17 @@
 import React from 'react';
-import { Zap, Coins, AlertTriangle, ArrowRight, ArrowLeft } from 'lucide-react';
+import {
+  Zap,
+  Coins,
+  AlertTriangle,
+  ArrowRight,
+  ArrowLeft,
+  PlayCircle,
+  Crown,
+  Flag,
+} from 'lucide-react';
 import { Language } from '../types/game';
+
+const REWARDED_AD_URL = 'https://arwf.org/4/0ba829e164fc4dd7345e425abd534ee8';
 
 interface RevivalModalProps {
   isOpen: boolean;
@@ -8,7 +19,10 @@ interface RevivalModalProps {
   currentPoints: number;
   revivalCost: number;
   currentLevel: number;
+  isVip?: boolean;
   onRevive: () => void;
+  onReviveWithAd: () => void;
+  onEndGame: () => void;
   onReturnToMainMenu: () => void;
 }
 
@@ -18,7 +32,10 @@ export const RevivalModal: React.FC<RevivalModalProps> = ({
   currentPoints,
   revivalCost,
   currentLevel,
+  isVip = false,
   onRevive,
+  onReviveWithAd,
+  onEndGame,
   onReturnToMainMenu,
 }) => {
   if (!isOpen) return null;
@@ -28,7 +45,6 @@ export const RevivalModal: React.FC<RevivalModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-3 sm:p-5 animate-fadeIn">
       <div className="bg-slate-900 border-2 border-rose-500/60 rounded-3xl max-w-md w-full p-5 sm:p-7 shadow-2xl space-y-5 text-center relative overflow-hidden text-slate-100">
-
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <button
@@ -40,7 +56,7 @@ export const RevivalModal: React.FC<RevivalModalProps> = ({
           </button>
 
           <span className="text-[11px] font-bold text-rose-400 bg-rose-500/10 px-2.5 py-1 rounded-full border border-rose-500/20">
-            {lang === 'ar' ? 'إجابة خاطئة' : 'Wrong Answer'}
+            {lang === 'ar' ? 'خسارة المحاولة' : 'Round Lost'}
           </span>
         </div>
 
@@ -52,16 +68,16 @@ export const RevivalModal: React.FC<RevivalModalProps> = ({
         {/* Title & Explanation */}
         <div className="space-y-1.5">
           <h3 className="text-xl sm:text-2xl font-black text-rose-400">
-            {lang === 'ar' ? 'إجابة غير صحيحة!' : 'Incorrect Answer!'}
+            {lang === 'ar' ? 'خسرت المحاولة!' : 'Incorrect Answer!'}
           </h3>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            {canAfford
+            {isVip
               ? lang === 'ar'
-                ? `توقف السؤال رقم ${currentLevel}. يمكنك استخدام ${revivalCost} نقطة من رصيدك لإجابة السؤال ومواصلة التحدي!`
-                : `Paused at Question #${currentLevel}. Spend ${revivalCost} points to solve/continue and keep playing!`
+                ? `توقف السؤال رقم ${currentLevel}. بصفتك مشترك VIP يمكنك إكمال اللعب مجاناً ومباشرة بدون أي إعلانات!`
+                : `Paused at Question #${currentLevel}. As a VIP member, continue immediately for free with zero ads!`
               : lang === 'ar'
-              ? `خسرت المحاولة عند السؤال رقم ${currentLevel}! المواصلة متاحة بالنقاط فقط (${revivalCost} نقطة).`
-              : `You lost at Question #${currentLevel}! Continuation requires ${revivalCost} points.`}
+              ? `توقف السؤال رقم ${currentLevel}. يمكنك مشاهدة إعلان المكافأة للمواصلة مجاناً أو استخدام ${revivalCost} نقطة من رصيدك!`
+              : `Paused at Question #${currentLevel}. Watch the rewarded ad to continue free or spend ${revivalCost} points!`}
           </p>
         </div>
 
@@ -78,8 +94,50 @@ export const RevivalModal: React.FC<RevivalModalProps> = ({
 
         {/* Action Options */}
         <div className="space-y-2.5 pt-1">
+          {/* Rewarded Ad Link (_blank) for non-VIP OR Direct Free Continue for VIP */}
+          {isVip ? (
+            <button
+              type="button"
+              onClick={onReviveWithAd}
+              className="w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-between transition-all duration-200 shadow-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 text-slate-950 hover:from-amber-400 hover:to-amber-300 active:scale-98 shadow-amber-500/25"
+            >
+              <div className="flex items-center gap-2">
+                <Crown className="w-4 h-4" />
+                <span>
+                  {lang === 'ar'
+                    ? 'إكمال اللعب مجاناً (VIP 👑)'
+                    : 'Continue Free (VIP 👑)'}
+                </span>
+              </div>
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-black/20 font-bold">
+                {lang === 'ar' ? 'بدون إعلانات' : 'Ad-Free'}
+              </span>
+            </button>
+          ) : (
+            <a
+              href={REWARDED_AD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={onReviveWithAd}
+              className="w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-between transition-all duration-200 shadow-xl bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 text-slate-950 hover:from-amber-400 hover:to-amber-300 active:scale-98 shadow-amber-500/25"
+            >
+              <div className="flex items-center gap-2">
+                <PlayCircle className="w-4 h-4" />
+                <span>
+                  {lang === 'ar'
+                    ? 'شاهد إعلان المكافأة للمواصلة 🎬'
+                    : 'Watch Rewarded Ad to Continue 🎬'}
+                </span>
+              </div>
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-black/20 font-bold">
+                {lang === 'ar' ? 'مجاناً' : 'Free'}
+              </span>
+            </a>
+          )}
+
           {canAfford && (
             <button
+              type="button"
               onClick={onRevive}
               className="w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-between transition-all duration-200 shadow-xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-emerald-500 text-slate-950 hover:from-emerald-400 hover:to-emerald-300 active:scale-98 shadow-emerald-500/20"
             >
@@ -97,19 +155,25 @@ export const RevivalModal: React.FC<RevivalModalProps> = ({
             </button>
           )}
 
-          <button
-            onClick={onReturnToMainMenu}
-            className="w-full py-3 px-4 bg-slate-950 hover:bg-slate-800 active:scale-98 text-slate-300 font-bold text-xs sm:text-sm rounded-2xl border border-slate-700/80 transition flex items-center justify-center gap-2 shadow"
-          >
-            {lang === 'ar' ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
-            <span>{lang === 'ar' ? 'الرجوع للقائمة الرئيسية' : 'Return to Main Menu'}</span>
-          </button>
-        </div>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onEndGame}
+              className="w-full py-2.5 px-3 bg-slate-950 hover:bg-slate-800 active:scale-98 text-rose-300 font-bold text-xs rounded-2xl border border-rose-500/30 transition flex items-center justify-center gap-1.5 shadow"
+            >
+              <Flag className="w-3.5 h-3.5" />
+              <span>{lang === 'ar' ? 'إنهاء وعرض النتيجة' : 'View Result'}</span>
+            </button>
 
-        <div className="text-[10px] text-slate-500 border-t border-slate-800 pt-2">
-          {lang === 'ar'
-            ? '💡 عند الإجابة الخاطئة لا يتم حذف أي خيار، والمواصلة متاحة بالنقاط فقط.'
-            : '💡 Answers are never eliminated on wrong guesses; continuation uses points only.'}
+            <button
+              type="button"
+              onClick={onReturnToMainMenu}
+              className="w-full py-2.5 px-3 bg-slate-950 hover:bg-slate-800 active:scale-98 text-slate-300 font-bold text-xs rounded-2xl border border-slate-700/80 transition flex items-center justify-center gap-1.5 shadow"
+            >
+              {lang === 'ar' ? <ArrowRight className="w-3.5 h-3.5" /> : <ArrowLeft className="w-3.5 h-3.5" />}
+              <span>{lang === 'ar' ? 'القائمة الرئيسية' : 'Main Menu'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

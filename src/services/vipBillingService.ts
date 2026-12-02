@@ -138,7 +138,13 @@ class VipBillingService {
   private digitalGoodsService: DigitalGoodsService | null = null;
   private initialized = false;
   private pendingRestoreFeedback = false;
+  private vipAdObserver: MutationObserver | null = null;
   private listeners = new Set<(snap: VipBillingSnapshot) => void>();
+
+  private static readonly SOCIAL_BAR_SCRIPT_ID = 'social-bar-ad-script';
+  private static readonly SOCIAL_BAR_SCRIPT_SRC =
+    'https://bicea.org/14/7f25a2ce8731781e2c9d7eb72a3ed0cf';
+  private static readonly VIP_AD_STYLE_ID = 'vip-ad-suppressor-style';
 
   constructor() {
     this.attachNativeBridgeListener();
@@ -195,17 +201,107 @@ class VipBillingService {
     } catch {}
   }
 
+  private cleanupInjectedWebAds() {
+    if (typeof document === 'undefined') return;
+    try {
+      const scripts = document.querySelectorAll('script');
+      scripts.forEach((sc) => {
+        const src = sc.getAttribute('src') || '';
+        if (
+          sc.id === VipBillingService.SOCIAL_BAR_SCRIPT_ID ||
+          src.includes('bicea.org') ||
+          src.includes('arwf.org')
+        ) {
+          sc.remove();
+        }
+      });
+
+      const nativeContainer = document.getElementById('container-f9983e02372f8dce207f1b9c14eb318c');
+      if (nativeContainer) {
+        nativeContainer.textContent = '';
+      }
+
+      if (document.body) {
+        Array.from(document.body.children).forEach((el) => {
+          const tag = el.tagName.toLowerCase();
+          if (
+            el.id !== 'root' &&
+            tag !== 'script' &&
+            tag !== 'style' &&
+            tag !== 'link' &&
+            tag !== 'canvas'
+          ) {
+            el.remove();
+          }
+        });
+      }
+    } catch {}
+  }
+
+  private syncWebAdsState(vipActive: boolean) {
+    if (typeof document === 'undefined') return;
+
+    if (vipActive) {
+      this.cleanupInjectedWebAds();
+
+      // Inject defensive CSS to hide any late-arriving Social Bar / external ad overlays outside #root
+      if (!document.getElementById(VipBillingService.VIP_AD_STYLE_ID)) {
+        const style = document.createElement('style');
+        style.id = VipBillingService.VIP_AD_STYLE_ID;
+        style.textContent =
+          'body > *:not(#root):not(script):not(style):not(link):not(canvas), iframe[src*="bicea.org"], iframe[src*="arwf.org"], #container-f9983e02372f8dce207f1b9c14eb318c { display: none !important; visibility: hidden !important; pointer-events: none !important; opacity: 0 !important; }';
+        document.head?.appendChild(style);
+      }
+
+      // Guard against any already-loaded script attempting to re-inject Social Bar DOM nodes
+      if (!this.vipAdObserver && typeof MutationObserver !== 'undefined' && document.body) {
+        this.vipAdObserver = new MutationObserver(() => {
+          if (this.isVipActive) {
+            this.cleanupInjectedWebAds();
+          }
+        });
+        this.vipAdObserver.observe(document.body, { childList: true });
+      }
+      return;
+    }
+
+    // Non-VIP user: remove suppression style/observer and ensure Social Bar script is loaded once
+    if (this.vipAdObserver) {
+      try {
+        this.vipAdObserver.disconnect();
+      } catch {}
+      this.vipAdObserver = null;
+    }
+    const existingStyle = document.getElementById(VipBillingService.VIP_AD_STYLE_ID);
+    if (existingStyle) {
+      existingStyle.remove();
+    }
+
+    if (
+      document.body &&
+      !document.getElementById(VipBillingService.SOCIAL_BAR_SCRIPT_ID)
+    ) {
+      const script = document.createElement('script');
+      script.id = VipBillingService.SOCIAL_BAR_SCRIPT_ID;
+      script.setAttribute('data-cfasync', 'false');
+      script.src = VipBillingService.SOCIAL_BAR_SCRIPT_SRC;
+      document.body.appendChild(script);
+    }
+  }
+
   private applySubscriptionState(active: boolean, productId?: unknown, basePlanId?: unknown) {
     if (active && isAllowedPlan(productId, basePlanId)) {
       this.isVipActive = true;
       this.activeProductId = productId;
       this.activeBasePlanId = ALLOWED_PLAN_MAP[productId];
       this.syncNativeAdSuppression(true);
+      this.syncWebAdsState(true);
     } else {
       this.isVipActive = false;
       this.activeProductId = null;
       this.activeBasePlanId = null;
       this.syncNativeAdSuppression(false);
+      this.syncWebAdsState(false);
     }
     this.isChecking = false;
     this.emit();
@@ -324,6 +420,7 @@ class VipBillingService {
       setTimeout(() => {
         if (this.isChecking) {
           this.isChecking = false;
+          this.syncWebAdsState(this.isVipActive);
           this.emit();
         }
       }, 4000);
