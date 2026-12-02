@@ -27,6 +27,7 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [
             /^\/api\//,
             /^\/ws/,
+            /^\/\.well-known\//,
             /^\/download-index/,
             /^\/appcreator24\.html/,
             /^\/standalone-index\.html/,
