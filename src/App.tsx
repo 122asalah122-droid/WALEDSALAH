@@ -66,6 +66,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { MicPermissionsModal } from './components/MicPermissionsModal';
 import { RewardedMediaOverlay } from './components/RewardedMediaOverlay';
 import { VipSubscriptionModal } from './components/VipSubscriptionModal';
+import { NativeAdBanner } from './components/NativeAdBanner';
 import { speechService } from './utils/speechService';
 import { rewardsService, NewlyUnlockedReward } from './services/rewardsService';
 import { vipBillingService } from './services/vipBillingService';
@@ -1245,6 +1246,12 @@ export default function App() {
                 <span>{lang === 'ar' ? 'سياسة الخصوصية وأمان Google Play' : 'Privacy Policy (Google Play)'}</span>
               </button>
             </div>
+
+            {/* Native Ad Banner at the bottom of Main Home Screen (hidden during calls/VIP) */}
+            <NativeAdBanner
+              hidden={isRoomsModalOpen || pendingMultiplayerEntry !== null}
+              className="pt-2"
+            />
           </div>
         ) : (
           /* ================= CLASSIC GAME PLAYING STAGE ================= */
@@ -1452,7 +1459,7 @@ export default function App() {
       {/* Victory / Game Over / Final Score Modal: Instantaneous load with zero lag */}
       {(gameStatus === 'gameover' || gameStatus === 'victory' || gameStatus === 'walkaway') && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 animate-fadeIn">
-          <div className="relative w-full max-w-md p-6 bg-slate-900 border-2 border-amber-500/50 rounded-2xl shadow-2xl text-center space-y-5 text-slate-100">
+          <div className="relative w-full max-w-md max-h-[92vh] overflow-y-auto p-6 bg-slate-900 border-2 border-amber-500/50 rounded-2xl shadow-2xl text-center space-y-5 text-slate-100">
             {/* Top Back to Main Menu Header (Requirement 1) */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <button
@@ -1545,6 +1552,9 @@ export default function App() {
                 <span>{lang === 'ar' ? '🏠 القائمة الرئيسية' : '🏠 Main Menu'}</span>
               </button>
             </div>
+
+            {/* Native Ad Banner on Classic Result Screen (hidden during calls/VIP) */}
+            <NativeAdBanner hidden={isRoomsModalOpen} className="pt-2" />
           </div>
         </div>
       )}

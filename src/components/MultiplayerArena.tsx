@@ -50,6 +50,7 @@ import { rewardsService, NewlyUnlockedReward } from '../services/rewardsService'
 import { AudiencePollModal } from './AudiencePollModal';
 import { PhoneFriendModal } from './PhoneFriendModal';
 import { ReportPlayerModal, ReportTarget } from './ReportPlayerModal';
+import { NativeAdBanner } from './NativeAdBanner';
 import {
   create1v1Room,
   join1v1Room,
@@ -2131,6 +2132,9 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
           >
             {lang === 'ar' ? 'إلغاء والعودة' : 'Cancel & Back'}
           </button>
+
+          {/* Native Ad Banner on 1v1 Room Waiting Screen */}
+          <NativeAdBanner className="pt-2" />
         </div>
       )}
 
@@ -2205,6 +2209,9 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
               {lang === 'ar' ? 'إلغاء الانتظار' : 'Cancel Waiting'}
             </button>
           </div>
+
+          {/* Native Ad Banner on 4-Player Room Waiting Screen */}
+          <NativeAdBanner className="pt-2" />
         </div>
       )}
 
@@ -3018,6 +3025,9 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
               {lang === 'ar' ? 'الرجوع للقائمة الرئيسية' : 'Back to Main Menu'}
             </button>
           </div>
+
+          {/* Native Ad Banner on Final Results / Podium Screen */}
+          <NativeAdBanner className="pt-2" />
         </div>
       )}
 
