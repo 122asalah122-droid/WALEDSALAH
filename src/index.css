@@ -60,3 +60,11 @@
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(245, 158, 11, 0.6);
 }
+
+/* Native Ad Banner: transparent background with zero white box */
+#container-f9983e02372f8dce207f1b9c14eb318c,
+#container-f9983e02372f8dce207f1b9c14eb318c > div,
+#container-f9983e02372f8dce207f1b9c14eb318c iframe {
+  background: transparent !important;
+  background-color: transparent !important;
+}

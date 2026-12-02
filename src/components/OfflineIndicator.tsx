@@ -17,7 +17,7 @@ export const OfflineIndicator: React.FC<OfflineIndicatorProps> = ({
   if (isOnline) return null;
 
   return (
-    <div className="fixed bottom-3 left-3 z-50 flex items-center gap-2 rounded-xl bg-slate-900/95 border border-emerald-500/60 px-3 py-2 text-xs font-bold text-emerald-300 shadow-2xl">
+    <div className="fixed bottom-16 left-3 z-50 flex items-center gap-2 rounded-xl bg-slate-900/95 border border-emerald-500/60 px-3 py-2 text-xs font-bold text-emerald-300 shadow-2xl">
       <WifiOff className="w-4 h-4 text-emerald-400 shrink-0" />
       <span>
         {lang === 'ar'

@@ -67,6 +67,7 @@ import { MicPermissionsModal } from './components/MicPermissionsModal';
 import { RewardedMediaOverlay } from './components/RewardedMediaOverlay';
 import { VipSubscriptionModal } from './components/VipSubscriptionModal';
 import { NativeAdBanner } from './components/NativeAdBanner';
+import { BottomAdBanner } from './components/BottomAdBanner';
 import { speechService } from './utils/speechService';
 import { rewardsService, NewlyUnlockedReward } from './services/rewardsService';
 import { vipBillingService } from './services/vipBillingService';
@@ -846,7 +847,11 @@ export default function App() {
       : 'intro';
 
   return (
-    <div className="min-h-screen w-full max-w-full bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-amber-500 selection:text-slate-950 relative overflow-x-hidden">
+    <div
+      className={`min-h-screen w-full max-w-full bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-amber-500 selection:text-slate-950 relative overflow-x-hidden ${
+        !isVip ? 'pb-[62px]' : ''
+      }`}
+    >
       {/* Dynamic TV Studio Lights & Volumetric Spotlights */}
       <StudioSpotlights mode={spotlightMode} />
 
@@ -1793,6 +1798,9 @@ export default function App() {
 
       {/* Google Play Billing VIP Subscription Modal */}
       <VipSubscriptionModal lang={lang} />
+
+      {/* Fixed Dark Bottom 320x50 Banner Bar (hidden automatically for VIP subscribers) */}
+      <BottomAdBanner />
     </div>
   );
 }

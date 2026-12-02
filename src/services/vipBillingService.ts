@@ -249,7 +249,7 @@ class VipBillingService {
         const style = document.createElement('style');
         style.id = VipBillingService.VIP_AD_STYLE_ID;
         style.textContent =
-          'body > *:not(#root):not(script):not(style):not(link):not(canvas), iframe[src*="bicea.org"], iframe[src*="arwf.org"], #container-f9983e02372f8dce207f1b9c14eb318c { display: none !important; visibility: hidden !important; pointer-events: none !important; opacity: 0 !important; }';
+          'body > *:not(#root):not(script):not(style):not(link):not(canvas), iframe[src*="bicea.org"], iframe[src*="arwf.org"], #container-f9983e02372f8dce207f1b9c14eb318c, #bottom-fixed-ad-bar { display: none !important; visibility: hidden !important; pointer-events: none !important; opacity: 0 !important; }';
         document.head?.appendChild(style);
       }
 
