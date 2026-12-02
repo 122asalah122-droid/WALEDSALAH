@@ -311,7 +311,7 @@ class RtcCallManager {
   private combinedStream: MediaStream | null = null;
 
   private micOn = false;
-  private userDisabledMic = true;
+  private userDisabledMic = false;
   private micReady = false;
   private micLevel = 0;
   private micRemainingSec = 0;
@@ -356,10 +356,6 @@ class RtcCallManager {
     this.initNetworkChangeListeners();
     vipBillingService.subscribe((vipSnap) => {
       if (!vipSnap.isVip) {
-        if (this.micOn) {
-          this.userDisabledMic = true;
-          this.stopMicrophoneTracks();
-        }
         if (this.camOn) {
           this.stopCamera();
           this.callMode = 'audio';
@@ -592,7 +588,7 @@ class RtcCallManager {
   // Audio & Video Media Acquisition (Android WebView Friendly)
   // =========================================================================
   public async ensureAutoMicActive(): Promise<boolean> {
-    if (!vipBillingService.isVip() || this.userDisabledMic) {
+    if (this.userDisabledMic) {
       this.micOn = false;
       this.emit();
       return false;
@@ -729,42 +725,13 @@ class RtcCallManager {
     }
 
     this.unlockAudioContextInGesture();
+    this.userDisabledMic = false;
 
-    if (vipBillingService.isVip() && !this.userDisabledMic) {
-      const ok = await this.acquireMicrophone(true);
-      if (ok) {
-        return { granted: true };
-      }
-      return { granted: false, error: this.micPermissionError || undefined };
+    const ok = await this.acquireMicrophone(true);
+    if (ok) {
+      return { granted: true };
     }
-
-    // Request/verify microphone permission only; keep mic locked until VIP subscription is active
-    let stream: MediaStream | null = null;
-    try {
-      stream = await getUserMediaSafe({
-        audio: this.getVoiceAudioConstraints(),
-        video: false,
-      });
-    } catch {
-      try {
-        stream = await getUserMediaSafe({ audio: true });
-      } catch (err) {
-        const msg = formatWebViewPermissionError(err, false);
-        this.micPermissionError = msg;
-        this.micReady = false;
-        this.emit();
-        return { granted: false, error: msg };
-      }
-    }
-
-    stream.getAudioTracks().forEach((t) => {
-      try {
-        t.stop();
-      } catch {}
-    });
-    this.micPermissionError = null;
-    this.emit();
-    return { granted: true };
+    return { granted: false, error: this.micPermissionError || undefined };
   }
 
   /**
@@ -1014,17 +981,6 @@ class RtcCallManager {
   }
 
   public async toggleMic(): Promise<boolean> {
-    // Non-VIP users: Mic is locked and opens the Google Play VIP Subscription modal
-    if (!vipBillingService.isVip()) {
-      this.userDisabledMic = true;
-      if (this.micOn) {
-        this.stopMicrophoneTracks();
-      }
-      this.emit();
-      vipBillingService.openPaywall('mic');
-      return false;
-    }
-
     // Manual OFF
     if (this.micOn) {
       this.userDisabledMic = true;
@@ -1036,7 +992,7 @@ class RtcCallManager {
       return false;
     }
 
-    // VIP subscriber: open microphone immediately with unlimited duration
+    // Open microphone immediately
     this.userDisabledMic = false;
     this.unlockAudioContextInGesture();
     const ok = await this.acquireMicrophone(true);
@@ -1744,7 +1700,6 @@ class RtcCallManager {
     this.makingOffer.set(remotePeer.peerId, true);
     try {
       if (
-        vipBillingService.isVip() &&
         !this.userDisabledMic &&
         (!this.micStream || !this.micStream.getAudioTracks().some((t) => t.readyState === 'live'))
       ) {
@@ -1895,7 +1850,7 @@ class RtcCallManager {
       }
     } catch {}
 
-    if (vipBillingService.isVip() && !this.userDisabledMic) {
+    if (!this.userDisabledMic) {
       const hasLiveMic =
         Boolean(this.micStream) &&
         this.micStream!.getAudioTracks().some((t) => t.readyState === 'live');
@@ -1941,9 +1896,9 @@ class RtcCallManager {
     const cleanRoom = (roomId || '').trim().toUpperCase();
     if (!cleanRoom) return false;
 
-    // Non-VIP users: voice & camera calls are locked and open the Google Play VIP subscription screen
-    if (!vipBillingService.isVip()) {
-      vipBillingService.openPaywall(mode === 'video' ? 'camera' : 'mic');
+    // Non-VIP users: camera/video calls remain locked behind VIP; voice calls are open
+    if (mode === 'video' && !vipBillingService.isVip()) {
+      vipBillingService.openPaywall('camera');
       return false;
     }
 
@@ -2180,7 +2135,6 @@ class RtcCallManager {
 
       try {
         if (
-          vipBillingService.isVip() &&
           !this.userDisabledMic &&
           (!this.micStream || !this.micStream.getAudioTracks().some((t) => t.readyState === 'live'))
         ) {

@@ -257,19 +257,12 @@ export const LiveCallDock: React.FC<LiveCallDockProps> = ({ lang }) => {
           <button
             onClick={() => rtcCallManager.toggleMic()}
             className={`px-1.5 py-1 rounded-lg border flex items-center gap-1 ${
-              !isVip
-                ? 'bg-amber-500/15 border-amber-500/60 text-amber-300'
-                : snap.micOn
+              snap.micOn
                 ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
                 : 'bg-rose-500/15 border-rose-500/50 text-rose-300'
             }`}
           >
-            {!isVip ? (
-              <>
-                <MicOff className="w-3.5 h-3.5" />
-                <Lock className="w-3 h-3 text-amber-400" />
-              </>
-            ) : snap.micOn ? (
+            {snap.micOn ? (
               <Mic className="w-3.5 h-3.5" />
             ) : (
               <MicOff className="w-3.5 h-3.5" />
@@ -386,28 +379,13 @@ export const LiveCallDock: React.FC<LiveCallDockProps> = ({ lang }) => {
               <button
                 onClick={() => rtcCallManager.toggleMic()}
                 className={`px-1.5 py-1 rounded-lg border flex items-center gap-1 ${
-                  !isVip
-                    ? 'bg-amber-500/15 border-amber-500/60 text-amber-300'
-                    : snap.micOn
+                  snap.micOn
                     ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
                     : 'bg-rose-500/15 border-rose-500/50 text-rose-300'
                 }`}
-                title={
-                  !isVip
-                    ? lang === 'ar'
-                      ? 'اشترك في VIP لفتح الميكروفون'
-                      : 'Subscribe to VIP to unlock Mic'
-                    : lang === 'ar'
-                    ? 'فتح/قفل الميكروفون'
-                    : 'Toggle Mic'
-                }
+                title={lang === 'ar' ? 'فتح/قفل الميكروفون' : 'Toggle Mic'}
               >
-                {!isVip ? (
-                  <>
-                    <MicOff className="w-3.5 h-3.5" />
-                    <Lock className="w-3 h-3 text-amber-400" />
-                  </>
-                ) : snap.micOn ? (
+                {snap.micOn ? (
                   <Mic className="w-3.5 h-3.5" />
                 ) : (
                   <MicOff className="w-3.5 h-3.5" />

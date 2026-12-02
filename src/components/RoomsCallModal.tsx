@@ -364,24 +364,18 @@ export const RoomsCallModal: React.FC<RoomsCallModalProps> = ({
             <button
               onClick={() => rtcCallManager.toggleMic()}
               className={`px-3 py-2 rounded-xl border text-xs font-black flex items-center gap-1.5 transition ${
-                !isVip
-                  ? 'bg-amber-500/15 border-amber-500/60 text-amber-300 hover:bg-amber-500/25'
-                  : snap.micOn
+                snap.micOn
                   ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-300'
                   : 'bg-rose-500/15 border-rose-500/60 text-rose-300'
               }`}
             >
-              {!isVip ? (
-                <Lock className="w-3.5 h-3.5 text-amber-300" />
-              ) : snap.micOn ? (
+              {snap.micOn ? (
                 <Mic className="w-4 h-4" />
               ) : (
                 <MicOff className="w-4 h-4" />
               )}
               <span>
-                {!isVip
-                  ? (lang === 'ar' ? 'المايك (VIP)' : 'Mic (VIP)')
-                  : snap.micOn
+                {snap.micOn
                   ? (lang === 'ar' ? 'المايك مفتوح' : 'Mic Open')
                   : (lang === 'ar' ? 'المايك مقفول' : 'Mic Closed')}
               </span>
@@ -422,15 +416,10 @@ export const RoomsCallModal: React.FC<RoomsCallModalProps> = ({
                 </button>
                 <button
                   onClick={() => rtcCallManager.startCall(selectedRoomId, 'audio')}
-                  className={`px-3 py-2 rounded-xl font-black text-xs flex items-center gap-1.5 shadow ${
-                    isVip
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                      : 'bg-slate-800 hover:bg-slate-700 border border-amber-500/60 text-amber-300'
-                  }`}
+                  className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-1.5 shadow"
                 >
                   <Phone className="w-4 h-4" />
                   <span>{lang === 'ar' ? 'اتصال عادي' : 'Voice Call'}</span>
-                  {!isVip && <Lock className="w-3.5 h-3.5 text-amber-400" />}
                 </button>
               </>
             )}

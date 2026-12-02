@@ -2399,44 +2399,29 @@ export const MultiplayerArena: React.FC<MultiplayerArenaProps> = ({
               <button
                 onClick={() => rtcCallManager.toggleMic()}
                 className={`flex-1 py-2 px-2 rounded-xl border flex flex-col items-center gap-1 transition active:scale-95 ${
-                  !isVip
-                    ? 'bg-amber-500/10 border-amber-500/50 text-amber-300 hover:bg-amber-500/20'
-                    : micOn
+                  micOn
                     ? 'bg-emerald-500/15 border-emerald-500/60 text-emerald-300 hover:bg-emerald-500/25'
                     : 'bg-rose-500/15 border-rose-500/60 text-rose-300 hover:bg-rose-500/25'
                 }`}
                 title={
-                  !isVip
-                    ? lang === 'ar'
-                      ? 'اشترك في VIP لفتح الميكروفون'
-                      : 'Subscribe to VIP to unlock Microphone'
-                    : lang === 'ar'
+                  lang === 'ar'
                     ? 'فتح أو قفل الميكروفون'
                     : 'Open or Close Microphone'
                 }
               >
                 <div className="flex items-center gap-1">
-                  {!isVip ? (
-                    <>
-                      <MicOff className="w-4 h-4 text-amber-400" />
-                      <Lock className="w-3 h-3 text-amber-300" />
-                    </>
-                  ) : micOn ? (
+                  {micOn ? (
                     <Mic className="w-4 h-4 text-emerald-400" />
                   ) : (
                     <MicOff className="w-4 h-4 text-rose-400" />
                   )}
-                  {isVip && micOn && micLevel > 10 && (
+                  {micOn && micLevel > 10 && (
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                   )}
                 </div>
                 <span className="text-[10px] font-black flex items-center gap-1">
                   <span>
-                    {!isVip
-                      ? lang === 'ar'
-                        ? 'المايك 🔒'
-                        : 'Mic 🔒'
-                      : micOn
+                    {micOn
                       ? lang === 'ar'
                         ? 'المايك مفتوح'
                         : 'Mic ON'
