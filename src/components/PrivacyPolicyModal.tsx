@@ -16,7 +16,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
       <div className="relative w-full max-w-2xl max-h-[90vh] flex flex-col bg-slate-900 border border-amber-500/40 rounded-2xl shadow-2xl text-slate-100 overflow-hidden">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between bg-slate-950/80">
@@ -37,7 +37,9 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({
                   {lang === 'ar' ? 'سياسة الخصوصية وأمان Google Play' : 'Privacy Policy (Google Play)'}
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  {lang === 'ar' ? 'حماية البيانات لمنصة AppCreator24 ومتجر جوجل بلاي' : 'Data protection for AppCreator24 & Google Play'}
+                  {lang === 'ar'
+                    ? 'حماية البيانات والأذونات لتطبيق الويب التقدمي (PWA) على Google Play'
+                    : 'Data protection & permissions for PWA on Google Play'}
                 </p>
               </div>
             </div>
@@ -63,8 +65,8 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({
             </h4>
             <p className="text-slate-200">
               {lang === 'ar'
-                ? '• إذن الميكروفون والكاميرا (RECORD_AUDIO & CAMERA): يطلب تطبيق "تحدي الأبطال" إذن الوصول إلى الميكروفون (والكاميرا اختيارياً عند تفعيل مكالمة الفيديو) فقط عندما يبدأ المستخدم أو ينضم إلى مكالمة صوتية أو مرئية مباشرة داخل غرف التحدي أو الغرفة الخاصة. يتم بث الصوت والفيديو لحظياً وبشكل مشفر بين المتصلين دون تسجيل أو تخزين أي مقاطع أو صوتيات على خوادمنا، ويمكن للمستخدم كتم الميكروفون أو إغلاق الكاميرا في أي لحظة.'
-                : '• Camera & Microphone (CAMERA & RECORD_AUDIO): "Champions Challenge" requests Microphone access (and optional Camera access for video calls) ONLY when you explicitly start or join a live audio/video call in challenge or private rooms. Media is streamed live in real time between participants without being recorded or stored on any server, and you can mute or disable it anytime.'}
+                ? '• إذن الميكروفون والكاميرا (RECORD_AUDIO & CAMERA): يطلب تطبيق "تحدي الأبطال" إذن الوصول إلى الميكروفون (والكاميرا اختيارياً عند تفعيل مكالمة الفيديو) كأذونات اختيارية فقط عندما يضغط المستخدم لبدء أو دخول مكالمة صوتية أو مرئية مباشرة في الوقت الفعلي، دون تشغيل أي خدمة خلفية. يتم بث الصوت والفيديو لحظياً بين المتصلين دون تسجيل أو تخزين أي مقاطع أو صوتيات على خوادمنا، ويمكن للمستخدم كتم الميكروفون أو إغلاق الكاميرا في أي لحظة.'
+                : '• Optional Camera & Microphone (CAMERA & RECORD_AUDIO): "Champions Challenge" requests Microphone and Camera permissions ONLY when you explicitly tap to start or join a live real-time audio/video call, with no background media playback service. Media is streamed live without being recorded or stored on any server, and you can mute or disable it anytime.'}
             </p>
             <p className="text-slate-300 text-[11px] sm:text-xs">
               {lang === 'ar'
@@ -76,16 +78,16 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({
           <section className="space-y-1.5 bg-slate-950/60 p-3 rounded-xl border border-amber-500/30">
             <h4 className="font-bold text-amber-300 flex items-center gap-2">
               <Globe className="w-4 h-4 text-amber-400" />
-              <span>{lang === 'ar' ? '2. الإعلانات وشبكات الإعلانات المعتمدة (Third-Party Ad Networks)' : '2. Advertisements & Third-Party Ad Networks'}</span>
+              <span>{lang === 'ar' ? '2. الإعلانات والاشتراكات المدفوعة' : '2. Web Advertisements & Subscriptions'}</span>
             </h4>
             <p className="text-slate-300">
               {lang === 'ar'
-                ? 'لتوفير كافة مميزات المسابقة مجاناً لجميع المستخدمين، يقوم التطبيق بعرض إعلانات رقمية عبر شبكات إعلانية معتمدة ومتوافقة بالكامل مع سياسات Google Play ومتجر AppCreator24 (مثل Google AdMob و AppCreator24 Ads).'
-                : 'To provide all quiz features for free, the app displays digital ads through certified third-party ad networks compliant with Google Play and AppCreator24 policies (such as Google AdMob and AppCreator24 Ads).'}
+                ? 'لتوفير المسابقة مجاناً، يعرض التطبيق إعلانات ويب قياسية فقط داخل مساحات محددة دون أي نوافذ منبثقة مزعجة ودون استخدام معرّف إعلانات جوجل (AAID).'
+                : 'To keep the quiz free to play, the app displays standard web advertisements only in designated non-intrusive placements without using the Google Advertising ID (AAID).'}
             </p>
             <p className="text-slate-400 text-[11px] space-y-1">
-              <span>{lang === 'ar' ? '• الإعلانات المعروضة متوافقة تماماً مع معايير سياسة العائلات (Families Policy) وسياسات حماية الأطفال (COPPA).' : '• Ads comply with Google Play Families Policy and COPPA standards.'}</span><br />
-              <span>{lang === 'ar' ? '• قد تستخدم شبكات الإعلانات معرّف إعلانات جوجل المجهول (Google Advertising ID - AAID) لعرض إعلانات سياقية ومكافحة الاحتيال، دون الوصول إلى أي معلومات شخصية.' : '• Ad networks may use the anonymous Google Advertising ID (AAID) for contextual ad delivery and fraud prevention without collecting personal data.'}</span><br />
+              <span>{lang === 'ar' ? '• الإعلانات المعروضة هي إعلانات ويب قياسية لا تعتمد على معرّف إعلانات جوجل (AAID) ولا تصل إلى أي بيانات شخصية.' : '• Displayed ads are standard web ads that do not use Google Advertising ID (AAID) and never access personal device data.'}</span><br />
+              <span>{lang === 'ar' ? '• يمكن إزالة جميع الإعلانات نهائياً عبر الاشتراك في إحدى باقات VIP من خلال نظام الفوترة الرسمي لـ Google Play Billing.' : '• All ads can be permanently removed by subscribing to a VIP plan through the official Google Play Billing system.'}</span><br />
               <span>{lang === 'ar' ? '• لا يتم بيع أو مشاركة أي بيانات للمستخدمين أو سجلات المحادثات مع أي أطراف ثالثة أو معلنين.' : '• User data and game chat are never sold or shared with advertisers.'}</span>
             </p>
           </section>
@@ -117,12 +119,12 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({
           <section className="space-y-1.5">
             <h4 className="font-bold text-amber-400 flex items-center gap-2">
               <Check className="w-4 h-4" />
-              <span>{lang === 'ar' ? '5. أمان التطبيق والتوافق مع AppCreator24 و Google Play' : '5. App Security & Google Play Compliance'}</span>
+              <span>{lang === 'ar' ? '5. أمان التطبيق وتقنية PWA والفوترة الرسمية عبر Google Play' : '5. App Security, PWA & Official Google Play Billing'}</span>
             </h4>
             <p className="text-slate-300">
               {lang === 'ar'
-                ? 'التطبيق مهيأ بالكامل لبيئة WebView وهواتف أندرويد الحديثة وخالٍ من أي أكواد ضارة أو مكتبات تتبع غير مصرح بها، ويلتزم بأحدث إرشادات وسياسات مطوري Google Play.'
-                : 'The application is fully optimized for Android WebViews, free of unauthorized tracking SDKs, and strictly complies with the latest Google Play Developer Program Policies.'}
+                ? 'يعمل التطبيق بتقنية تطبيقات الويب التقدمية (PWA) المتوافقة تماماً مع معايير وسياسات متجر Google Play، وهو خالٍ من أي أكواد ضارة أو خدمات تشغيل وسائط في الخلفية أو مكتبات تتبع غير مصرح بها. كما تتم جميع الاشتراكات المدفوعة (باقات VIP) ومعالجة الدفع وإلغاء أو استعادة الاشتراك حصرياً وبشكل آمن عبر نظام الفوترة الرسمي لـ Google Play (Google Play Billing).'
+                : 'The app is built using Progressive Web App (PWA) technology fully compliant with Google Play standards, free of unauthorized tracking SDKs or background media services. All paid VIP subscriptions, payments, renewals, and restorations are handled exclusively and securely via the official Google Play Billing system.'}
             </p>
           </section>
         </div>
@@ -130,7 +132,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({
         {/* Footer */}
         <div className="p-4 border-t border-slate-800 bg-slate-950 flex items-center justify-between">
           <span className="text-[11px] text-slate-500">
-            {lang === 'ar' ? 'الإصدار 2.4.0 · معتمد لجوجل بلاي' : 'Version 2.4.0 · Google Play Certified'}
+            {lang === 'ar' ? 'الإصدار 2.5.0 · متوافق مع معايير Google Play' : 'Version 2.5.0 · Google Play Compliant'}
           </span>
           <button
             onClick={onClose}

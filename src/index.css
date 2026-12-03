@@ -37,7 +37,7 @@
   animation: fadeIn 0.18s ease-out forwards;
 }
 
-/* Custom Scrollbar for AppCreator24 mobile webview & desktop */
+/* Custom Scrollbar for mobile PWA & desktop */
 .custom-scrollbar {
   -webkit-overflow-scrolling: touch;
 }

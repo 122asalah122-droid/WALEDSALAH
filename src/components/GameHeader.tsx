@@ -13,7 +13,6 @@ interface GameHeaderProps {
   onOpenQuestionBrowser: () => void;
   isMuted: boolean;
   onToggleMute: () => void;
-  onOpenAppCreator?: () => void;
   userPoints?: number;
   onOpenTournament?: () => void;
   canGoBack?: boolean;
@@ -36,7 +35,6 @@ export const GameHeader: React.FC<GameHeaderProps> = ({
   onOpenQuestionBrowser,
   isMuted,
   onToggleMute,
-  onOpenAppCreator,
   userPoints = 100,
   onOpenTournament,
   canGoBack,

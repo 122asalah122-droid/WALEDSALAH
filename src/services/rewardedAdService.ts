@@ -21,29 +21,11 @@ export interface RewardedOverlaySnapshot {
 }
 
 type ExternalAdWindow = Window & {
-  adBreak?: (config: {
-    type: 'reward';
-    name: string;
-    beforeAd?: () => void;
-    afterAd?: () => void;
-    beforeReward?: (showAdFn: () => void) => void;
-    adDismissed?: () => void;
-    adViewed?: () => void;
-    adBreakDone?: (placementInfo: { breakStatus?: string }) => void;
-  }) => void;
   showRewardedAd?: (callbacks?: {
     onRewarded?: () => void;
     onClosed?: () => void;
     onError?: () => void;
   }) => Promise<boolean> | boolean | void;
-  AndroidAds?: { showRewardedAd?: () => void };
-  Android?: { showRewardedAd?: () => void };
-  AppCreatorAds?: { showRewardedAd?: () => void };
-  AdMob?: { showRewardedAd?: () => void };
-  onRewardedAdCompleted?: () => void;
-  onRewardedAdDismissed?: () => void;
-  onAdRewarded?: () => void;
-  onAdClosed?: () => void;
 };
 
 const PRE_AD_TOAST_MESSAGE =
@@ -232,107 +214,7 @@ class RewardedAdService {
       }
     }
 
-    // B. Native Android / AppCreator24 / AdMob WebView JS bridge (if attached)
-    const nativeBridge =
-      (win.AndroidAds && typeof win.AndroidAds.showRewardedAd === 'function' && win.AndroidAds) ||
-      (win.AppCreatorAds &&
-        typeof win.AppCreatorAds.showRewardedAd === 'function' &&
-        win.AppCreatorAds) ||
-      (win.AdMob && typeof win.AdMob.showRewardedAd === 'function' && win.AdMob) ||
-      (win.Android && typeof win.Android.showRewardedAd === 'function' && win.Android) ||
-      null;
-
-    if (nativeBridge && typeof nativeBridge.showRewardedAd === 'function') {
-      return await new Promise<boolean>((resolve) => {
-        let settled = false;
-        const prevCompleted = win.onRewardedAdCompleted;
-        const prevDismissed = win.onRewardedAdDismissed;
-        const prevRewarded = win.onAdRewarded;
-        const prevClosed = win.onAdClosed;
-
-        const cleanup = () => {
-          win.onRewardedAdCompleted = prevCompleted;
-          win.onRewardedAdDismissed = prevDismissed;
-          win.onAdRewarded = prevRewarded;
-          win.onAdClosed = prevClosed;
-        };
-
-        const finish = (ok: boolean) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(safetyTimer);
-          cleanup();
-          resolve(ok);
-        };
-
-        const safetyTimer = setTimeout(() => finish(false), 65000);
-
-        win.onRewardedAdCompleted = () => finish(true);
-        win.onAdRewarded = () => finish(true);
-        win.onRewardedAdDismissed = () => finish(false);
-        win.onAdClosed = () => finish(false);
-
-        try {
-          nativeBridge.showRewardedAd!();
-        } catch {
-          finish(false);
-        }
-      });
-    }
-
-    // C. Google H5 Games Ad Placement API (window.adBreak) if active in host page
-    if (typeof win.adBreak === 'function') {
-      const h5Result = await new Promise<'viewed' | 'dismissed' | 'unavailable'>((resolve) => {
-        let settled = false;
-        let rewarded = false;
-        const finish = (status: 'viewed' | 'dismissed' | 'unavailable') => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timeoutId);
-          resolve(status);
-        };
-        const timeoutId = setTimeout(() => finish('unavailable'), 4500);
-        try {
-          win.adBreak!({
-            type: 'reward',
-            name:
-              kind === 'mic'
-                ? 'unlock_mic_10m'
-                : kind === 'camera'
-                ? 'unlock_camera_3m'
-                : 'continue_1v1_free',
-            beforeReward: (showAdFn) => {
-              clearTimeout(timeoutId);
-              showAdFn();
-            },
-            adViewed: () => {
-              rewarded = true;
-              finish('viewed');
-            },
-            adDismissed: () => {
-              finish('dismissed');
-            },
-            adBreakDone: (info) => {
-              if (rewarded || info?.breakStatus === 'viewed') {
-                finish('viewed');
-              } else if (info?.breakStatus === 'dismissed') {
-                finish('dismissed');
-              } else {
-                finish('unavailable');
-              }
-            },
-          });
-        } catch {
-          finish('unavailable');
-        }
-      });
-
-      if (h5Result === 'viewed') return true;
-      if (h5Result === 'dismissed') return false;
-      // If H5 ad inventory was unavailable in preview/browser, fall through to in-app rewarded player
-    }
-
-    // D. Built-in Web Rewarded Ad overlay (full completion required; closing early cancels unlock)
+    // Built-in Web Rewarded Ad overlay (full completion required; closing early cancels unlock)
     return this.runFallbackRewardedAd(kind);
   }
 

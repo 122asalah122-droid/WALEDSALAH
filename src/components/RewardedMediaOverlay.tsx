@@ -53,7 +53,7 @@ export const RewardedMediaOverlay: React.FC = () => {
         </div>
       )}
 
-      {/* Web Rewarded Ad Player Fallback (when running outside a native AdMob/AppCreator24 wrapper) */}
+      {/* Web Rewarded Ad Player */}
       {snap.fallbackAd && snap.fallbackAd.active && (
         <div
           dir="rtl"

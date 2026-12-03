@@ -53,7 +53,6 @@ import { AudioSettingsModal } from './components/AudioSettingsModal';
 import { QuestionsBrowserModal } from './components/QuestionsBrowserModal';
 import { MultiplayerArena } from './components/MultiplayerArena';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
-import { AppCreatorModal } from './components/AppCreatorModal';
 import { StudioSpotlights } from './components/StudioSpotlights';
 import { RevivalModal } from './components/RevivalModal';
 import { TournamentModal } from './components/TournamentModal';
@@ -147,7 +146,6 @@ export default function App() {
   const [isAudioModalOpen, setIsAudioModalOpen] = useState(false);
   const [isQuestionsBrowserOpen, setIsQuestionsBrowserOpen] = useState(false);
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
-  const [isAppCreatorModalOpen, setIsAppCreatorModalOpen] = useState(false);
   const [pendingMultiplayerEntry, setPendingMultiplayerEntry] = useState<{
     matchType: '1v1_friend' | '4player';
     roomCode?: string;
@@ -820,7 +818,6 @@ export default function App() {
     setIsAudioModalOpen(false);
     setIsQuestionsBrowserOpen(false);
     setIsPrivacyModalOpen(false);
-    setIsAppCreatorModalOpen(false);
     setIsRevivalModalOpen(false);
     setIsTournamentModalOpen(false);
     setIsMobileLadderOpen(false);
@@ -895,10 +892,6 @@ export default function App() {
         onOpenTournament={() => {
           sounds.playSelectAnswer();
           setIsTournamentModalOpen(true);
-        }}
-        onOpenAppCreator={() => {
-          sounds.playSelectAnswer();
-          setIsAppCreatorModalOpen(true);
         }}
         userProfile={userProfile}
         onOpenProfile={() => setIsProfileModalOpen(true)}
@@ -1616,13 +1609,6 @@ export default function App() {
       <PrivacyPolicyModal
         isOpen={isPrivacyModalOpen}
         onClose={() => setIsPrivacyModalOpen(false)}
-        lang={lang}
-      />
-
-      {/* AppCreator24 & Google Play Code Modal */}
-      <AppCreatorModal
-        isOpen={isAppCreatorModalOpen}
-        onClose={() => setIsAppCreatorModalOpen(false)}
         lang={lang}
       />
 

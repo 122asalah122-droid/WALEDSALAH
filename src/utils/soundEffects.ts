@@ -1,6 +1,6 @@
 /**
  * Full Web Audio API Sound Synthesizer for Who Wants to Be a Millionaire
- * Zero external audio files required — 100% reliable, offline-ready, AppCreator24 & mobile compatible!
+ * Zero external audio files required — 100% reliable, foreground-only, offline-ready PWA & mobile compatible!
  */
 
 class SoundEngine {

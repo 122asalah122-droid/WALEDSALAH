@@ -1,7 +1,7 @@
 /**
  * AI Voice Announcer for Who Wants to Be a Millionaire
  * High-compatibility speech synthesizer engine engineered specifically for
- * Samsung, Xiaomi, iPhone, Android WebView (AppCreator24), and modern desktop browsers.
+ * Samsung, Xiaomi, iPhone, Android PWA, and modern desktop browsers.
  */
 
 import { Question } from '../types/game';

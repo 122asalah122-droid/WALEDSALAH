@@ -129,21 +129,19 @@ export const MicPermissionsModal: React.FC<MicPermissionsModalProps> = ({
             )}
           </button>
 
-          {errorMsg && (
-            <button
-              type="button"
-              onClick={() => {
-                sounds.stopIntroTheme();
-                sounds.stopTensionAmbience();
-                onContinue(false);
-              }}
-              className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs border border-amber-500/30 transition"
-            >
-              {lang === 'ar'
-                ? 'الدخول للاستماع فقط (بدون ميكروفون)'
-                : 'Continue in Listen-Only Mode (No Mic)'}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              sounds.stopIntroTheme();
+              sounds.stopTensionAmbience();
+              onContinue(false);
+            }}
+            className="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold text-xs border border-amber-500/30 transition"
+          >
+            {lang === 'ar'
+              ? 'الدخول بدون ميكروفون (اختياري)'
+              : 'Continue Without Microphone (Optional)'}
+          </button>
 
           <button
             type="button"

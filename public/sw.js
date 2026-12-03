@@ -1,16 +1,16 @@
-const CACHE_NAME = 'champions-quiz-offline-v3';
+const CACHE_NAME = 'champions-quiz-offline-v4';
 
 const PRECACHE_URLS = [
   '/',
   '/index.html',
-  '/manifest.webmanifest',
+  '/manifest.json',
   '/icon.svg',
   '/apple-touch-icon.png',
+  '/icon-192x192.png',
+  '/icon-512x512.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/pwa-maskable-512x512.png',
-  '/appcreator24.html',
-  '/standalone-index.html',
 ];
 
 const STATIC_EXT_RE = /\.(?:js|css|html|json|webmanifest|svg|png|jpg|jpeg|webp|ico|woff2?|ttf|mp3|wav|ogg|m4a)(?:\?.*)?$/i;
@@ -69,7 +69,7 @@ self.addEventListener('fetch', (event) => {
     url.origin === self.location.origin &&
     (url.pathname.startsWith('/api/') ||
       url.pathname.startsWith('/ws') ||
-      url.pathname.startsWith('/download-index'))
+      url.pathname.startsWith('/.well-known/'))
   ) {
     return;
   }
@@ -95,15 +95,6 @@ self.addEventListener('fetch', (event) => {
           const cache = await caches.open(CACHE_NAME);
           const exactMatch = await cache.match(request, { ignoreSearch: true });
           if (exactMatch) return exactMatch;
-
-          if (url.pathname.includes('appcreator24')) {
-            const appCreatorMatch = await cache.match('/appcreator24.html');
-            if (appCreatorMatch) return appCreatorMatch;
-          }
-          if (url.pathname.includes('standalone-index')) {
-            const standaloneMatch = await cache.match('/standalone-index.html');
-            if (standaloneMatch) return standaloneMatch;
-          }
 
           return (
             (await cache.match('/index.html')) ||

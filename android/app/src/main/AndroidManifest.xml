@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Network & Live Multiplayer -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -8,10 +9,15 @@
     <!-- Google Play Billing Subscriptions -->
     <uses-permission android:name="com.android.vending.BILLING" />
 
-    <!-- Live Voice & Video Calls (WebRTC + TURN) -->
+    <!-- Optional Real-Time Voice & Video Calls (requested only when user taps to start/join a call) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <!-- Explicitly strip background media playback service and Google Advertising ID (AD_ID) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />

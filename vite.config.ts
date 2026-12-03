@@ -22,15 +22,11 @@ export default defineConfig(() => {
         manifest: false,
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,mp3,wav,ogg,webmanifest}'],
-          globIgnores: ['**/appcreator24.html', '**/standalone-index.html'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [
             /^\/api\//,
             /^\/ws/,
             /^\/\.well-known\//,
-            /^\/download-index/,
-            /^\/appcreator24\.html/,
-            /^\/standalone-index\.html/,
           ],
           cleanupOutdatedCaches: true,
           clientsClaim: true,
