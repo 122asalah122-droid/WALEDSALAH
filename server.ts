@@ -3168,6 +3168,19 @@ wss.on('connection', (ws, req) => {
 
 // Dev / Prod Vite setup
 async function start() {
+  // Serve Android Digital Asset Links directly as pure JSON (never fall back to index.html)
+  app.get('/.well-known/assetlinks.json', (_req, res) => {
+    const distFile = path.join(ROOT_DIR, 'dist', '.well-known', 'assetlinks.json');
+    const pubFile = path.join(ROOT_DIR, 'public', '.well-known', 'assetlinks.json');
+    const targetFile = fs.existsSync(distFile) ? distFile : pubFile;
+    if (fs.existsSync(targetFile)) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      return res.sendFile(targetFile);
+    }
+    return res.status(404).json({ error: 'assetlinks.json not found' });
+  });
+
   app.get('/sw.js', (_req, res, next) => {
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -3197,14 +3210,17 @@ async function start() {
     app.use(vite.middlewares);
   } else {
     app.use(express.static(path.join(ROOT_DIR, 'dist'), {
+      dotfiles: 'allow',
       setHeaders: (res, filePath) => {
         if (filePath.endsWith('sw.js')) {
           res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
           res.setHeader('Service-Worker-Allowed', '/');
-        } else if (filePath.endsWith('manifest.webmanifest')) {
+        } else if (filePath.endsWith('manifest.webmanifest') || filePath.endsWith('manifest.json')) {
           res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-        } else if (filePath.endsWith('index.html') || filePath.endsWith('appcreator24.html')) {
+        } else if (filePath.endsWith('assetlinks.json')) {
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        } else if (filePath.endsWith('index.html')) {
           res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
         }
       }

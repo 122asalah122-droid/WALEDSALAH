@@ -4,8 +4,9 @@
     "target": {
       "namespace": "android_app",
       "package_name": "com.walid.winmillion",
-      "sha256_cert_fingerprints":
-        ["D4:81:E8:29:A6:31:DB:A0:54:33:12:D4:FA:9A:CB:39:F7:74:AD:DE:3E:97:EC:E9:E7:58:8B:8F:33:B5:ED:CB"]
+      "sha256_cert_fingerprints": [
+        "D4:81:E8:29:A6:31:DB:A0:54:33:12:D4:FA:9A:CB:39:F7:74:AD:DE:3E:97:EC:E9:E7:58:8B:8F:33:B5:ED:CB"
+      ]
     }
   }
 ]
