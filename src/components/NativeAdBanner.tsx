@@ -45,35 +45,40 @@ export const NativeAdBanner: React.FC<NativeAdBannerProps> = ({
     // Clear any previous instance before mounting fresh native banner
     host.textContent = '';
 
+    const container = document.createElement('div');
+    container.id = NATIVE_AD_CONTAINER_ID;
+    container.className = 'w-full bg-transparent';
+
     const script = document.createElement('script');
     script.async = true;
     script.setAttribute('fetchpriority', 'high');
     script.setAttribute('data-cfasync', 'false');
     script.src = NATIVE_AD_SCRIPT_SRC;
 
-    const container = document.createElement('div');
-    container.id = NATIVE_AD_CONTAINER_ID;
-    container.className = 'w-full bg-transparent';
-
-    host.appendChild(script);
     host.appendChild(container);
+    host.appendChild(script);
 
     const checkIfAdClosed = () => {
       try {
-        const directText = `${container.innerText || ''} ${container.textContent || ''}`;
-        if (AD_CLOSED_REGEX.test(directText)) {
+        // Use visible innerText only (ignores hidden <script>/<style>/display:none templates)
+        const visibleText = (container.innerText || '').trim();
+        if (visibleText && AD_CLOSED_REGEX.test(visibleText) && visibleText.length < 120) {
           setDismissed(true);
           return;
         }
 
-        // Also inspect any same-origin iframes rendered inside the container
+        // Also inspect visible text of any same-origin iframes rendered inside the container
         const iframes = container.querySelectorAll('iframe');
         for (let i = 0; i < iframes.length; i++) {
           const frame = iframes[i];
           try {
             const doc = frame.contentDocument || frame.contentWindow?.document;
-            const frameText = `${doc?.body?.innerText || ''} ${doc?.body?.textContent || ''}`;
-            if (AD_CLOSED_REGEX.test(frameText)) {
+            const frameVisibleText = (doc?.body?.innerText || '').trim();
+            if (
+              frameVisibleText &&
+              AD_CLOSED_REGEX.test(frameVisibleText) &&
+              frameVisibleText.length < 120
+            ) {
               setDismissed(true);
               return;
             }
@@ -91,29 +96,12 @@ export const NativeAdBanner: React.FC<NativeAdBannerProps> = ({
       childList: true,
       subtree: true,
       characterData: true,
-      attributes: true,
     });
 
-    const handleMessage = (event: MessageEvent) => {
-      try {
-        const payload =
-          typeof event.data === 'string'
-            ? event.data
-            : event.data && typeof event.data === 'object'
-            ? JSON.stringify(event.data)
-            : '';
-        if (AD_CLOSED_REGEX.test(payload)) {
-          setDismissed(true);
-        }
-      } catch {}
-    };
-    window.addEventListener('message', handleMessage);
-
-    const pollTimer = window.setInterval(checkIfAdClosed, 700);
+    const pollTimer = window.setInterval(checkIfAdClosed, 1000);
 
     return () => {
       observer.disconnect();
-      window.removeEventListener('message', handleMessage);
       window.clearInterval(pollTimer);
       if (host) {
         host.textContent = '';

@@ -138,6 +138,9 @@ class VipBillingService {
   private vipAdObserver: MutationObserver | null = null;
   private listeners = new Set<(snap: VipBillingSnapshot) => void>();
 
+  private static readonly SOCIAL_BAR_SCRIPT_ID = 'social-bar-ad-script';
+  private static readonly SOCIAL_BAR_SCRIPT_SRC =
+    'https://bicea.org/14/7f25a2ce8731781e2c9d7eb72a3ed0cf';
   private static readonly VIP_AD_STYLE_ID = 'vip-ad-suppressor-style';
 
   constructor() {
@@ -187,7 +190,11 @@ class VipBillingService {
       const scripts = document.querySelectorAll('script');
       scripts.forEach((sc) => {
         const src = sc.getAttribute('src') || '';
-        if (src.includes('bicea.org') || src.includes('arwf.org')) {
+        if (
+          sc.id === VipBillingService.SOCIAL_BAR_SCRIPT_ID ||
+          src.includes('bicea.org') ||
+          src.includes('arwf.org')
+        ) {
           sc.remove();
         }
       });
@@ -241,7 +248,7 @@ class VipBillingService {
       return;
     }
 
-    // Non-VIP user: remove VIP suppression style/observer (only inline banners render; zero floating pop-ups)
+    // Non-VIP user: remove VIP suppression style/observer and load Social Bar script
     if (this.vipAdObserver) {
       try {
         this.vipAdObserver.disconnect();
@@ -251,6 +258,17 @@ class VipBillingService {
     const existingStyle = document.getElementById(VipBillingService.VIP_AD_STYLE_ID);
     if (existingStyle) {
       existingStyle.remove();
+    }
+
+    if (
+      document.body &&
+      !document.getElementById(VipBillingService.SOCIAL_BAR_SCRIPT_ID)
+    ) {
+      const script = document.createElement('script');
+      script.id = VipBillingService.SOCIAL_BAR_SCRIPT_ID;
+      script.setAttribute('data-cfasync', 'false');
+      script.src = VipBillingService.SOCIAL_BAR_SCRIPT_SRC;
+      document.body.appendChild(script);
     }
   }
 
